@@ -437,6 +437,7 @@ export async function fetchNbaData(): Promise<NBAData> {
     teamPayload.sports[0].leagues[0].season?.displayName ||
     `${new Date().getUTCFullYear() - 1}-${String(new Date().getUTCFullYear()).slice(-2)}`;
   const seasonStart = Number(season.slice(0, 4));
+  const espnYear = seasonStart + 1;
 
   const rosterPayloads = new Map<string, Record<string, unknown>>();
   const rosters = await mapLimit(teams, 6, async (team: Record<string, unknown>) => {
@@ -573,7 +574,6 @@ export async function fetchNbaData(): Promise<NBAData> {
   );
 
   // Fetch draft picks, awards (3 seasons), and standings (3 seasons) in parallel
-  const espnYear = seasonStart + 1; // e.g. 2025-26 → year 2026
   const [draftPicks, awardsArr, standingsArr] = await Promise.all([
     fetchDraftPicks(seasonStart, teamIdToAbbr),
     Promise.all([espnYear, espnYear - 1, espnYear - 2].map(y => fetchSeasonAwards(y).catch(() => null))),
