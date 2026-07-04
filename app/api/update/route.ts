@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { fetchNbaData, fetchSpotracFreeAgents, lookupEspnHeadshots } from '@/lib/fetcher';
+import { fetchNbaData, fetchSpotracFreeAgents } from '@/lib/fetcher';
 import { getLatestData, writeLatestData } from '@/lib/supabase';
 import type { FreeAgent, Transaction } from '@/lib/types';
 
@@ -51,21 +51,10 @@ async function runUpdate(req: Request) {
       if (f.headshot) headshotCache.set(f.name.toLowerCase(), { headshot: f.headshot, profile: f.profile });
     }
 
-    // キャッシュに無いSpotrac FAのみESPN検索（fetchNbaDataと並行実行して時間節約）
-    const namesToLookup = spotracFAs
-      .filter(f => !headshotCache.has(f.name.toLowerCase()))
-      .map(f => f.name);
+    // ③ ESPNフェッチ（SpotracのFAはESPNロスターに残っているためロスターから写真取得可能）
+    const data = await fetchNbaData();
 
-    // ③ 低速ESPNフェッチ と ④ ヘッドショット検索 を並行実行
-    const [data, freshHeadshots] = await Promise.all([
-      fetchNbaData(),
-      lookupEspnHeadshots(namesToLookup),
-    ]);
-
-    // ESPN検索結果をキャッシュにマージ
-    for (const [k, v] of freshHeadshots) headshotCache.set(k, v);
-
-    // ESPNロスターデータからもヘッドショットを補完（ほとんどのSpotrac FAはESPN上にまだ存在する）
+    // ESPNロスターデータからヘッドショットを取得（ほとんどのFA選手がここで補完される）
     for (const p of data.players) {
       if (p.headshot && !headshotCache.has(p.name.toLowerCase())) {
         headshotCache.set(p.name.toLowerCase(), { headshot: p.headshot, profile: p.profile });

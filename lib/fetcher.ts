@@ -635,7 +635,7 @@ function extractSpotracFAs(html: string): Array<{
 }
 
 export async function fetchSpotracFreeAgents(): Promise<ReturnType<typeof extractSpotracFAs>> {
-  const html = await get('https://www.spotrac.com/nba/free-agents/', 'text', 20000) as string;
+  const html = await get('https://www.spotrac.com/nba/free-agents/', 'text', 12000) as string;
   return extractSpotracFAs(html);
 }
 
