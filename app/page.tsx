@@ -3,6 +3,8 @@ import { getNBAData } from '@/lib/data';
 import type { NBAData } from '@/lib/types';
 import Dashboard from '@/components/Dashboard';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = { title: 'NBA Roster & Cap Board' };
 
 export default async function Home() {

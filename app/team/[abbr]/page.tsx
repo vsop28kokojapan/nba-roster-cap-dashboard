@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import { getNBAData } from '@/lib/data';
 import TeamDetail from '@/components/TeamDetail';
 
+export const dynamic = 'force-dynamic';
+
 interface Props {
   params: { abbr: string };
 }
