@@ -115,6 +115,7 @@ export interface FreeAgent {
   headshot: string;
   profile: string;
   contractType: ContractType;
+  faType?: string;  // 'UFA Bird' | 'UFA Non-Bird' | 'RFA Bird' | etc. (Spotrac由来)
 }
 
 export interface NBAData {

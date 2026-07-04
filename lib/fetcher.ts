@@ -603,6 +603,42 @@ export async function fetchNbaData(): Promise<NBAData> {
   };
 }
 
+// ── Spotrac FAページパーサー ──────────────────────────────────────
+
+// Spotrac /nba/free-agents/ の未署名行（7セル）を解析して返す
+function extractSpotracFAs(html: string): Array<{
+  name: string; position: string; age: number | null;
+  lastTeam: string; lastSalary: number | null; faType: string;
+}> {
+  const spotracAliases: Record<string, string> = {
+    GSW: 'GS', NOP: 'NO', NYK: 'NY', SAS: 'SA', UTA: 'UTAH', WAS: 'WSH',
+  };
+  const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+  const result: ReturnType<typeof extractSpotracFAs> = [];
+  for (const row of rows) {
+    if (!row[1].includes('spotrac.com/nba/player')) continue;
+    const cells = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(x => clean(x[1]));
+    if (cells.length !== 7) continue;
+    const [name, position, ageStr, , lastTeamRaw, salaryStr, faTypeRaw] = cells;
+    if (!name || !lastTeamRaw) continue;
+    const lastTeam = spotracAliases[lastTeamRaw] || lastTeamRaw;
+    result.push({
+      name,
+      position: position || '',
+      age: parseFloat(ageStr) ? Math.floor(parseFloat(ageStr)) : null,
+      lastTeam,
+      lastSalary: parseMoney(salaryStr) || null,
+      faType: faTypeRaw.replace(' / ', ' '),
+    });
+  }
+  return result;
+}
+
+export async function fetchSpotracFreeAgents(): Promise<ReturnType<typeof extractSpotracFAs>> {
+  const html = await get('https://www.spotrac.com/nba/free-agents/', 'text', 20000) as string;
+  return extractSpotracFAs(html);
+}
+
 // ── 過去シーズンデータ取得 ─────────────────────────────────────
 
 export async function fetchHistoricalSeason(year: number): Promise<HistoricalSnapshot> {

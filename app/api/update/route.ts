@@ -1,25 +1,20 @@
 import { NextResponse } from 'next/server';
-import { fetchNbaData } from '@/lib/fetcher';
+import { fetchNbaData, fetchSpotracFreeAgents } from '@/lib/fetcher';
 import { getLatestData, writeLatestData } from '@/lib/supabase';
 import type { FreeAgent, Transaction } from '@/lib/types';
 
 export const maxDuration = 60;
 
-// "Waived F/G/C Pete Nance." や "Waived Gs Pat Connaughton and Mike Conley." から
-// 選手名を抽出する。
 function extractWaivedNames(transactions: Transaction[]): Array<{ name: string; lastTeam: string; lastTeamName: string }> {
   const result: Array<{ name: string; lastTeam: string; lastTeamName: string }> = [];
+  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (const tx of transactions) {
-    const desc = tx.description ?? '';
-    // "Waived" で始まる文（複数文ある場合はその部分だけ）を対象にする
-    const segments = desc.split(/\.\s+/);
+    if (tx.date.slice(0, 10) < cutoff) continue;
+    const segments = (tx.description ?? '').split(/\.\s+/);
     for (const seg of segments) {
       const m = seg.match(/^Waived\s+(?:[GFC]s?\s+)?(.+)$/i);
       if (!m) continue;
-      // "Pat Connaughton and Mike Conley" → ['Pat Connaughton', 'Mike Conley']
-      const names = m[1].split(/\s+and\s+/i);
-      for (const rawName of names) {
-        // 先頭のポジション略語を除去: "F Jeremy Sochan" → "Jeremy Sochan"
+      for (const rawName of m[1].split(/\s+and\s+/i)) {
         const clean = rawName.replace(/^[GFC]s?\s+/, '').replace(/\.$/, '').trim();
         if (clean && clean.length > 3 && /^[A-Z]/.test(clean)) {
           result.push({ name: clean, lastTeam: tx.team, lastTeamName: tx.teamName });
@@ -41,28 +36,29 @@ async function runUpdate(req: Request) {
   }
 
   try {
-    // 旧データを先取得（高速 ~100ms）してから遅いESPN fetchを実行することで
-    // 60秒制限内に収める
-    let prevData: { players: FreeAgent[]; freeAgents: FreeAgent[] } | null = null;
-    try {
-      const prev = await getLatestData();
-      const teamNameMap0 = new Map((prev.teams ?? []).map(t => [t.abbreviation, t.name]));
-      prevData = {
-        players: (prev.players ?? []).map(p => ({
-          id: p.id,
-          name: p.name,
-          position: p.position,
-          age: p.age,
-          lastTeam: p.team,
-          lastTeamName: teamNameMap0.get(p.team) ?? p.team,
-          lastSalary: p.salary,
-          headshot: p.headshot,
-          profile: p.profile,
-          contractType: p.contractType,
-        })),
-        freeAgents: prev.freeAgents ?? [],
-      };
-    } catch { /* 初回 or Supabase接続失敗 */ }
+    // ① 旧データ取得 と ② SpotracのFAページを並行フェッチ（どちらも高速 or 中速）
+    //    その後に遅いESPN fetchNbaData()を実行することで60秒制限内に収める
+    const [prevResult, spotracResult] = await Promise.allSettled([
+      getLatestData(),
+      fetchSpotracFreeAgents(),
+    ]);
+
+    const prev = prevResult.status === 'fulfilled' ? prevResult.value : null;
+    const spotracFAs = spotracResult.status === 'fulfilled' ? spotracResult.value : [];
+
+    const prevPlayers: FreeAgent[] = prev?.players?.map(p => ({
+      id: p.id,
+      name: p.name,
+      position: p.position,
+      age: p.age,
+      lastTeam: p.team,
+      lastTeamName: p.team,
+      lastSalary: p.salary,
+      headshot: p.headshot,
+      profile: p.profile,
+      contractType: p.contractType,
+    })) ?? [];
+    const prevFAs: FreeAgent[] = prev?.freeAgents ?? [];
 
     const data = await fetchNbaData();
 
@@ -74,36 +70,50 @@ async function runUpdate(req: Request) {
     const freeAgents: FreeAgent[] = [];
 
     function addFA(fa: FreeAgent) {
-      if (seen.has(fa.id) || seen.has(fa.name.toLowerCase())) return;
-      seen.add(fa.id);
+      const key = fa.id.startsWith('spotrac-') || fa.id.startsWith('waived-')
+        ? fa.name.toLowerCase()
+        : fa.id;
+      if (seen.has(key)) return;
+      seen.add(key);
       seen.add(fa.name.toLowerCase());
       freeAgents.push(fa);
     }
 
-    // ① 旧ロスターにいて新ロスターにいない選手（差分ベースFA）
-    if (prevData) {
-      for (const p of prevData.players) {
-        if (!newPlayerIds.has(p.id)) {
-          addFA({ ...p, lastTeamName: teamNameMap.get(p.lastTeam) ?? p.lastTeamName });
-        }
+    // A: ロスター差分ベース
+    for (const p of prevPlayers) {
+      if (!newPlayerIds.has(p.id)) {
+        addFA({ ...p, lastTeamName: teamNameMap.get(p.lastTeam) ?? p.lastTeam });
       }
     }
 
-    // ② 前回計算済みFAのうち、まだどこにも所属していない選手をキャリーオーバー
-    if (prevData) {
-      for (const f of prevData.freeAgents) {
-        if (!newPlayerIds.has(f.id) && !newPlayerNames.has(f.name.toLowerCase())) {
-          addFA(f);
-        }
+    // B: 前回計算済みFA（キャリーオーバー）- まだどこにも所属していない選手
+    for (const f of prevFAs) {
+      if (!newPlayerIds.has(f.id) && !newPlayerNames.has(f.name.toLowerCase())) {
+        addFA(f);
       }
     }
 
-    // ③ トランザクション「Waived」からFA抽出（直近90日以内のウェイブ）
-    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const waivedEntries = extractWaivedNames(
-      data.transactions.filter(tx => tx.date.slice(0, 10) >= cutoff)
-    );
-    for (const { name, lastTeam, lastTeamName } of waivedEntries) {
+    // C: Spotracの未署名FA一覧（契約自然満了型FAを含む）
+    for (const sfa of spotracFAs) {
+      if (!newPlayerNames.has(sfa.name.toLowerCase())) {
+        addFA({
+          id: `spotrac-${sfa.name.toLowerCase().replace(/\s+/g, '-')}`,
+          name: sfa.name,
+          position: sfa.position,
+          age: sfa.age,
+          lastTeam: sfa.lastTeam,
+          lastTeamName: teamNameMap.get(sfa.lastTeam) ?? sfa.lastTeam,
+          lastSalary: sfa.lastSalary,
+          headshot: '',
+          profile: '',
+          contractType: null,
+          faType: sfa.faType,
+        });
+      }
+    }
+
+    // D: トランザクション「Waived」（直近90日・未所属の選手）
+    for (const { name, lastTeam, lastTeamName } of extractWaivedNames(data.transactions)) {
       if (!newPlayerNames.has(name.toLowerCase())) {
         addFA({
           id: `waived-${name.toLowerCase().replace(/\s+/g, '-')}`,
@@ -127,6 +137,7 @@ async function runUpdate(req: Request) {
       ok: true,
       updatedAt: data.meta.updatedAt,
       freeAgentsCount: freeAgents.length,
+      spotracCount: spotracFAs.length,
     });
   } catch (e) {
     console.error('Update failed:', e);

@@ -86,6 +86,7 @@ export default function FreeAgentsPanel({ data }: { data: NBAData }) {
               <th><button onClick={() => toggleSort('age')}>年齢{mark('age')}</button></th>
               <th>前チーム</th>
               <th><button onClick={() => toggleSort('lastSalary')}>前年俸{mark('lastSalary')}</button></th>
+              <th>種別</th>
             </tr>
           </thead>
           <tbody>
@@ -116,6 +117,17 @@ export default function FreeAgentsPanel({ data }: { data: NBAData }) {
                   <span style={{ color: '#6a7f90', fontSize: 12, marginLeft: 4 }}>{fa.lastTeamName}</span>
                 </td>
                 <td>{fa.lastSalary ? yen(fa.lastSalary) : '—'}</td>
+                <td>
+                  {fa.faType && (
+                    <span style={{
+                      fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+                      background: fa.faType.startsWith('RFA') ? '#fff3cd' : '#e8f0fe',
+                      color: fa.faType.startsWith('RFA') ? '#7d5700' : '#2d5fc4',
+                    }}>
+                      {fa.faType.split(' ')[0]}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
