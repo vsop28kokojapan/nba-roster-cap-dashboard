@@ -639,6 +639,27 @@ export async function fetchSpotracFreeAgents(): Promise<ReturnType<typeof extrac
   return extractSpotracFAs(html);
 }
 
+export async function lookupEspnHeadshots(
+  names: string[]
+): Promise<Map<string, { headshot: string; profile: string }>> {
+  const map = new Map<string, { headshot: string; profile: string }>();
+  if (names.length === 0) return map;
+  const SEARCH = 'https://site.api.espn.com/apis/search/v2';
+  await mapLimit(names, 15, async (name) => {
+    try {
+      const q = encodeURIComponent(name);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const data = await get(`${SEARCH}?query=${q}&limit=1&type=player&sport=basketball&league=nba`, 'json', 5000) as any;
+      const item = data?.results?.[0]?.contents?.[0];
+      if (!item) return;
+      const headshot: string = item.image?.default ?? '';
+      const profile: string = item.link?.web ?? '';
+      if (headshot) map.set(name.toLowerCase(), { headshot, profile });
+    } catch { /* network error or not found — leave blank */ }
+  });
+  return map;
+}
+
 // ── 過去シーズンデータ取得 ─────────────────────────────────────
 
 export async function fetchHistoricalSeason(year: number): Promise<HistoricalSnapshot> {

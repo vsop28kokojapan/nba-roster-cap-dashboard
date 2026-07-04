@@ -59,7 +59,7 @@ export default function FreeAgentsPanel({ data }: { data: NBAData }) {
           <h2>フリーエージェント一覧</h2>
         </div>
         <p style={{ color: '#6a7f90', fontSize: 13 }}>
-          ロスター差分 + 直近ウェイブより算出 · {fas.length}名
+          Spotrac + ロスター差分より算出 · {fas.length}名
         </p>
       </div>
 
@@ -119,11 +119,19 @@ export default function FreeAgentsPanel({ data }: { data: NBAData }) {
                 <td>{fa.lastSalary ? yen(fa.lastSalary) : '—'}</td>
                 <td>
                   {fa.faType && (
-                    <span style={{
-                      fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
-                      background: fa.faType.startsWith('RFA') ? '#fff3cd' : '#e8f0fe',
-                      color: fa.faType.startsWith('RFA') ? '#7d5700' : '#2d5fc4',
-                    }}>
+                    <span
+                      title={
+                        fa.faType.startsWith('RFA')
+                          ? `RFA（Restricted Free Agent）\n元チームに同条件での優先交渉権あり\n種別: ${fa.faType}`
+                          : `UFA（Unrestricted Free Agent）\nどのチームとも自由に契約可能\n種別: ${fa.faType}`
+                      }
+                      style={{
+                        fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+                        background: fa.faType.startsWith('RFA') ? '#fff3cd' : '#e8f0fe',
+                        color: fa.faType.startsWith('RFA') ? '#7d5700' : '#2d5fc4',
+                        cursor: 'help',
+                      }}
+                    >
                       {fa.faType.split(' ')[0]}
                     </span>
                   )}

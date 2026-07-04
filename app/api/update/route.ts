@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { fetchNbaData, fetchSpotracFreeAgents } from '@/lib/fetcher';
+import { fetchNbaData, fetchSpotracFreeAgents, lookupEspnHeadshots } from '@/lib/fetcher';
 import { getLatestData, writeLatestData } from '@/lib/supabase';
 import type { FreeAgent, Transaction } from '@/lib/types';
 
@@ -36,8 +36,7 @@ async function runUpdate(req: Request) {
   }
 
   try {
-    // ① 旧データ取得 と ② SpotracのFAページを並行フェッチ（どちらも高速 or 中速）
-    //    その後に遅いESPN fetchNbaData()を実行することで60秒制限内に収める
+    // ① 旧データ + ② SpotracのFAページを並行フェッチ（高速 or 中速）
     const [prevResult, spotracResult] = await Promise.allSettled([
       getLatestData(),
       fetchSpotracFreeAgents(),
@@ -45,6 +44,26 @@ async function runUpdate(req: Request) {
 
     const prev = prevResult.status === 'fulfilled' ? prevResult.value : null;
     const spotracFAs = spotracResult.status === 'fulfilled' ? spotracResult.value : [];
+
+    // prev FAデータからヘッドショットキャッシュを構築
+    const headshotCache = new Map<string, { headshot: string; profile: string }>();
+    for (const f of (prev?.freeAgents ?? [])) {
+      if (f.headshot) headshotCache.set(f.name.toLowerCase(), { headshot: f.headshot, profile: f.profile });
+    }
+
+    // キャッシュに無いSpotrac FAのみESPN検索（fetchNbaDataと並行実行して時間節約）
+    const namesToLookup = spotracFAs
+      .filter(f => !headshotCache.has(f.name.toLowerCase()))
+      .map(f => f.name);
+
+    // ③ 低速ESPNフェッチ と ④ ヘッドショット検索 を並行実行
+    const [data, freshHeadshots] = await Promise.all([
+      fetchNbaData(),
+      lookupEspnHeadshots(namesToLookup),
+    ]);
+
+    // キャッシュにマージ
+    for (const [k, v] of freshHeadshots) headshotCache.set(k, v);
 
     const prevPlayers: FreeAgent[] = prev?.players?.map(p => ({
       id: p.id,
@@ -59,8 +78,6 @@ async function runUpdate(req: Request) {
       contractType: p.contractType,
     })) ?? [];
     const prevFAs: FreeAgent[] = prev?.freeAgents ?? [];
-
-    const data = await fetchNbaData();
 
     const newPlayerIds = new Set(data.players.map(p => p.id));
     const newPlayerNames = new Set(data.players.map(p => p.name.toLowerCase()));
@@ -104,8 +121,8 @@ async function runUpdate(req: Request) {
           lastTeam: sfa.lastTeam,
           lastTeamName: teamNameMap.get(sfa.lastTeam) ?? sfa.lastTeam,
           lastSalary: sfa.lastSalary,
-          headshot: '',
-          profile: '',
+          headshot: headshotCache.get(sfa.name.toLowerCase())?.headshot ?? '',
+          profile: headshotCache.get(sfa.name.toLowerCase())?.profile ?? '',
           contractType: null,
           faType: sfa.faType,
         });
