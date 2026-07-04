@@ -248,7 +248,7 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
   const [contractFilter, setContractFilter] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
-  // 30-second polling: lightweight updatedAt check first, full fetch only if changed
+  // 60-second polling: lightweight updatedAt check first, full fetch only if changed
   useEffect(() => {
     if (!data) return;
     const id = setInterval(async () => {
@@ -256,7 +256,7 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
       if (!ua || ua === data.meta.updatedAt) return;
       const next = await fetchLatestData();
       if (next) setData(next);
-    }, 30_000);
+    }, 60_000);
     return () => clearInterval(id);
   }, [data?.meta?.updatedAt]);
 

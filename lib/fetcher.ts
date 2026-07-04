@@ -215,7 +215,7 @@ function computeTenure(
   return result;
 }
 
-function translateTransaction(description = ''): string {
+export function translateTransaction(description = ''): string {
   const role = (s: string) =>
     s
       .replace(/\bGs\b/g, 'G')
