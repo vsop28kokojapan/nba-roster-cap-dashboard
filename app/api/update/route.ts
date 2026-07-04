@@ -99,16 +99,20 @@ async function runUpdate(req: Request) {
       }
     }
 
-    // B: 前回計算済みFA（キャリーオーバー）- まだどこにも所属していない選手
-    for (const f of prevFAs) {
-      if (!newPlayerIds.has(f.id) && !newPlayerNames.has(f.name.toLowerCase())) {
-        addFA(f);
+    // B: 前回計算済みFAのキャリーオーバー
+    //    Spotrac取得成功時 → 新しいSpotracデータで上書きするのでESPN在籍チェックあり
+    //    Spotrac取得失敗時 → 前回データを無条件で引き継ぐ（上書き防止）
+    if (spotracFAs.length === 0) {
+      for (const f of prevFAs) addFA(f);
+    } else {
+      for (const f of prevFAs) {
+        if (!newPlayerIds.has(f.id) && !newPlayerNames.has(f.name.toLowerCase())) {
+          addFA(f);
+        }
       }
     }
 
     // C: Spotracの未署名FA一覧（7セル行=未署名が権威的 → newPlayerNamesで弾かない）
-    //    ESPNは前シーズンのロスターをオフシーズン中も保持するため、
-    //    Spotracの7セル行(unsigned)を信頼してフィルタなしで追加する
     for (const sfa of spotracFAs) {
       addFA({
         id: `spotrac-${sfa.name.toLowerCase().replace(/\s+/g, '-')}`,
@@ -143,17 +147,21 @@ async function runUpdate(req: Request) {
       }
     }
 
-    data.freeAgents = freeAgents;
+    // Spotrac失敗かつprevFAsもない場合は上書きしない（prev freeAgentsを保持）
+    const finalFAs = freeAgents.length > 0 ? freeAgents : (prev?.freeAgents ?? []);
+    data.freeAgents = finalFAs;
 
-    // FAリストにいる選手を通常ロスターから除外（重複表示を防ぐ）
-    const faNameSet = new Set(freeAgents.map(f => f.name.toLowerCase()));
-    data.players = data.players.filter(p => !faNameSet.has(p.name.toLowerCase()));
+    // FAリストにいる選手を通常ロスターから除外（FAリストが空なら実行しない）
+    if (finalFAs.length > 0) {
+      const faNameSet = new Set(finalFAs.map(f => f.name.toLowerCase()));
+      data.players = data.players.filter(p => !faNameSet.has(p.name.toLowerCase()));
 
-    // チームの選手数・ロスター給与を再計算
-    for (const team of data.teams) {
-      const tp = data.players.filter(p => p.team === team.abbreviation);
-      team.playerCount = tp.length;
-      team.rosterSalary = tp.reduce((sum, p) => sum + (p.salary ?? 0), 0);
+      // チームの選手数・ロスター給与を再計算
+      for (const team of data.teams) {
+        const tp = data.players.filter(p => p.team === team.abbreviation);
+        team.playerCount = tp.length;
+        team.rosterSalary = tp.reduce((sum, p) => sum + (p.salary ?? 0), 0);
+      }
     }
 
     await writeLatestData(data);
