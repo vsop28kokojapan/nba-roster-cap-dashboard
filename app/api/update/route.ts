@@ -62,8 +62,15 @@ async function runUpdate(req: Request) {
       lookupEspnHeadshots(namesToLookup),
     ]);
 
-    // キャッシュにマージ
+    // ESPN検索結果をキャッシュにマージ
     for (const [k, v] of freshHeadshots) headshotCache.set(k, v);
+
+    // ESPNロスターデータからもヘッドショットを補完（ほとんどのSpotrac FAはESPN上にまだ存在する）
+    for (const p of data.players) {
+      if (p.headshot && !headshotCache.has(p.name.toLowerCase())) {
+        headshotCache.set(p.name.toLowerCase(), { headshot: p.headshot, profile: p.profile });
+      }
+    }
 
     const prevPlayers: FreeAgent[] = prev?.players?.map(p => ({
       id: p.id,
@@ -148,6 +155,17 @@ async function runUpdate(req: Request) {
     }
 
     data.freeAgents = freeAgents;
+
+    // FAリストにいる選手を通常ロスターから除外（重複表示を防ぐ）
+    const faNameSet = new Set(freeAgents.map(f => f.name.toLowerCase()));
+    data.players = data.players.filter(p => !faNameSet.has(p.name.toLowerCase()));
+
+    // チームの選手数・ロスター給与を再計算
+    for (const team of data.teams) {
+      const tp = data.players.filter(p => p.team === team.abbreviation);
+      team.playerCount = tp.length;
+      team.rosterSalary = tp.reduce((sum, p) => sum + (p.salary ?? 0), 0);
+    }
 
     await writeLatestData(data);
     return NextResponse.json({
