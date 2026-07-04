@@ -160,8 +160,12 @@ async function runUpdate(req: Request) {
     return NextResponse.json({
       ok: true,
       updatedAt: data.meta.updatedAt,
+      playerCount: data.players.length,
       freeAgentsCount: freeAgents.length,
       spotracCount: spotracFAs.length,
+      spotracError: spotracResult.status === 'rejected' ? String(spotracResult.reason) : null,
+      hachimuraInFA: freeAgents.some(f => f.name.toLowerCase().includes('hachimura')),
+      hachimuraInPlayers: data.players.some(p => p.name.toLowerCase().includes('hachimura')),
     });
   } catch (e) {
     console.error('Update failed:', e);

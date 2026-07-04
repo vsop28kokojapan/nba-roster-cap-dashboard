@@ -269,11 +269,12 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
     setRefreshing(true);
     try {
       const res = await fetch('/api/update', { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
         alert(`データ更新失敗 (${res.status}): ${body.error ?? '不明なエラー'}`);
         return;
       }
+      alert(`更新完了\nSpotrac: ${body.spotracCount ?? '?'}名\nFA合計: ${body.freeAgentsCount ?? '?'}名\n選手数: ${body.playerCount ?? '?'}名\n八村inFA: ${body.hachimuraInFA}\n八村inPlayers: ${body.hachimuraInPlayers}\nエラー: ${body.spotracError ?? 'なし'}`);
       const next = await fetchLatestData();
       if (next) setData(next);
     } catch (e) {
