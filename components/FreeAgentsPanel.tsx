@@ -59,7 +59,7 @@ export default function FreeAgentsPanel({ data }: { data: NBAData }) {
           <h2>フリーエージェント一覧</h2>
         </div>
         <p style={{ color: '#6a7f90', fontSize: 13 }}>
-          前回データ比較で算出 · {fas.length}名
+          ロスター差分 + 直近ウェイブより算出 · {fas.length}名
         </p>
       </div>
 
