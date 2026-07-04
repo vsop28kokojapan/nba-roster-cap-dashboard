@@ -6,6 +6,56 @@ import { yen } from '@/lib/utils';
 
 const POS_ORDER: Record<string, number> = { PG: 1, SG: 2, SF: 3, PF: 4, C: 5 };
 
+function FATypeBadge({ faType }: { faType: string }) {
+  const [show, setShow] = useState(false);
+  const isRFA = faType.startsWith('RFA');
+  const label = faType.split(' ')[0];
+  return (
+    <span style={{ position: 'relative', display: 'inline-block' }}>
+      <span
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        style={{
+          fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+          background: isRFA ? '#fff3cd' : '#e8f0fe',
+          color: isRFA ? '#7d5700' : '#2d5fc4',
+          cursor: 'default',
+          userSelect: 'none',
+        }}
+      >
+        {label}
+      </span>
+      {show && (
+        <div style={{
+          position: 'absolute',
+          bottom: 'calc(100% + 8px)',
+          right: 0,
+          background: '#1e2d3d',
+          color: '#fff',
+          borderRadius: 10,
+          padding: '12px 16px',
+          fontSize: 13,
+          lineHeight: 1.7,
+          whiteSpace: 'nowrap',
+          zIndex: 200,
+          boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+          pointerEvents: 'none',
+        }}>
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>
+            {isRFA ? 'RFA（Restricted Free Agent）' : 'UFA（Unrestricted Free Agent）'}
+          </div>
+          <div style={{ color: '#ccdbe8' }}>
+            {isRFA
+              ? '元チームが他チームのオファーに同条件でマッチする優先権あり'
+              : 'どのチームとも制限なく自由に契約可能'}
+          </div>
+          <div style={{ color: '#7aaac8', fontSize: 11, marginTop: 6 }}>種別: {faType}</div>
+        </div>
+      )}
+    </span>
+  );
+}
+
 function posSort(a: FreeAgent, b: FreeAgent): number {
   return (POS_ORDER[a.position] ?? 9) - (POS_ORDER[b.position] ?? 9);
 }
@@ -118,23 +168,7 @@ export default function FreeAgentsPanel({ data }: { data: NBAData }) {
                 </td>
                 <td>{fa.lastSalary ? yen(fa.lastSalary) : '—'}</td>
                 <td>
-                  {fa.faType && (
-                    <span
-                      title={
-                        fa.faType.startsWith('RFA')
-                          ? `RFA（Restricted Free Agent）\n元チームに同条件での優先交渉権あり\n種別: ${fa.faType}`
-                          : `UFA（Unrestricted Free Agent）\nどのチームとも自由に契約可能\n種別: ${fa.faType}`
-                      }
-                      style={{
-                        fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
-                        background: fa.faType.startsWith('RFA') ? '#fff3cd' : '#e8f0fe',
-                        color: fa.faType.startsWith('RFA') ? '#7d5700' : '#2d5fc4',
-                        cursor: 'help',
-                      }}
-                    >
-                      {fa.faType.split(' ')[0]}
-                    </span>
-                  )}
+                  {fa.faType && <FATypeBadge faType={fa.faType} />}
                 </td>
               </tr>
             ))}
