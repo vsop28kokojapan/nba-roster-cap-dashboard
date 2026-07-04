@@ -110,23 +110,23 @@ async function runUpdate(req: Request) {
       }
     }
 
-    // C: Spotracの未署名FA一覧（契約自然満了型FAを含む）
+    // C: Spotracの未署名FA一覧（7セル行=未署名が権威的 → newPlayerNamesで弾かない）
+    //    ESPNは前シーズンのロスターをオフシーズン中も保持するため、
+    //    Spotracの7セル行(unsigned)を信頼してフィルタなしで追加する
     for (const sfa of spotracFAs) {
-      if (!newPlayerNames.has(sfa.name.toLowerCase())) {
-        addFA({
-          id: `spotrac-${sfa.name.toLowerCase().replace(/\s+/g, '-')}`,
-          name: sfa.name,
-          position: sfa.position,
-          age: sfa.age,
-          lastTeam: sfa.lastTeam,
-          lastTeamName: teamNameMap.get(sfa.lastTeam) ?? sfa.lastTeam,
-          lastSalary: sfa.lastSalary,
-          headshot: headshotCache.get(sfa.name.toLowerCase())?.headshot ?? '',
-          profile: headshotCache.get(sfa.name.toLowerCase())?.profile ?? '',
-          contractType: null,
-          faType: sfa.faType,
-        });
-      }
+      addFA({
+        id: `spotrac-${sfa.name.toLowerCase().replace(/\s+/g, '-')}`,
+        name: sfa.name,
+        position: sfa.position,
+        age: sfa.age,
+        lastTeam: sfa.lastTeam,
+        lastTeamName: teamNameMap.get(sfa.lastTeam) ?? sfa.lastTeam,
+        lastSalary: sfa.lastSalary,
+        headshot: headshotCache.get(sfa.name.toLowerCase())?.headshot ?? '',
+        profile: headshotCache.get(sfa.name.toLowerCase())?.profile ?? '',
+        contractType: null,
+        faType: sfa.faType,
+      });
     }
 
     // D: トランザクション「Waived」（直近90日・未所属の選手）
