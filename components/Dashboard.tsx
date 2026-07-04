@@ -17,8 +17,9 @@ import StandingsHero from './StandingsHero';
 import TournamentSection from './TournamentSection';
 import GlossaryModal from './GlossaryModal';
 import TradeSimulator from './TradeSimulator';
+import FreeAgentsPanel from './FreeAgentsPanel';
 
-type Tab = 'teams' | 'players' | 'trades' | 'history' | 'awards' | 'simulator';
+type Tab = 'teams' | 'players' | 'trades' | 'history' | 'awards' | 'simulator' | 'fa';
 
 const SB_URL = 'https://wbojovciyyhkxewjfllz.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indib2pvdmNpeXloa3hld2pmbGx6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyMDc0NzQsImV4cCI6MjA5Nzc4MzQ3NH0.kfjq4Ww3NKppkbU9GQcKXPAPO2FNnz_BkZseiGhKHDc';
@@ -202,7 +203,11 @@ function PlayerList({ players, awards, teamMap }: { players: Player[]; awards: N
             </div>
             <div className="pr-stat pr-stat-narrow">
               <span className="pr-stat-label">残年数</span>
-              <strong>{p.yearsRemaining ?? '—'}</strong>
+              <strong>
+                {p.yearsRemaining == null ? '—'
+                  : p.yearsRemaining === 0 ? <span className="badge badge-fa">FA</span>
+                  : p.yearsRemaining}
+              </strong>
             </div>
             <ContractBadge type={p.contractType} />
             <div className="pr-stat pr-stat-narrow">
@@ -351,7 +356,7 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
     URL.revokeObjectURL(a.href);
   }
 
-  const showToolbar = tab !== 'history' && tab !== 'awards' && tab !== 'simulator';
+  const showToolbar = tab !== 'history' && tab !== 'awards' && tab !== 'simulator' && tab !== 'fa';
 
   return (
     <>
@@ -392,10 +397,11 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
         <RuleGuide thresholds={data.thresholds} />
 
         <nav className="tabs">
-          {(['teams', 'players', 'awards', 'history', 'trades', 'simulator'] as Tab[]).map(t => (
+          {(['teams', 'players', 'fa', 'awards', 'history', 'trades', 'simulator'] as Tab[]).map(t => (
             <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
               {t === 'teams' ? 'チーム一覧'
                 : t === 'players' ? '選手'
+                : t === 'fa' ? '🆓 FA一覧'
                 : t === 'awards' ? '🏆 アワード'
                 : t === 'history' ? '📊 履歴'
                 : t === 'simulator' ? '🔀 トレードシミュレーター'
@@ -451,6 +457,11 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
         {tab === 'players' && (
           <section className="panel active">
             <PlayerList players={filteredPlayers} awards={data.awards ?? []} teamMap={teamMap} />
+          </section>
+        )}
+        {tab === 'fa' && (
+          <section className="panel active">
+            <FreeAgentsPanel data={data} />
           </section>
         )}
         {tab === 'trades' && (

@@ -104,6 +104,19 @@ export interface DraftPickEntry {
   tradeNote: string | null;
 }
 
+export interface FreeAgent {
+  id: string;
+  name: string;
+  position: string;
+  age: number | null;
+  lastTeam: string;
+  lastTeamName: string;
+  lastSalary: number | null;
+  headshot: string;
+  profile: string;
+  contractType: ContractType;
+}
+
 export interface NBAData {
   meta: {
     updatedAt: string;
@@ -120,6 +133,7 @@ export interface NBAData {
   awards: SeasonAwards[];
   standings: SeasonStandings[];
   futurePicks?: Record<string, FuturePickAsset[]> | null;
+  freeAgents?: FreeAgent[];
 }
 
 // ── 履歴データ型 ──────────────────────────────────────────────

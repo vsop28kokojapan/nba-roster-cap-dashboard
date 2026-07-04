@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { fetchNbaData } from '@/lib/fetcher';
-import { writeLatestData } from '@/lib/supabase';
+import { getLatestData, writeLatestData } from '@/lib/supabase';
+import type { FreeAgent } from '@/lib/types';
 
 export const maxDuration = 60;
 
@@ -18,6 +19,31 @@ async function runUpdate(req: Request) {
 
   try {
     const data = await fetchNbaData();
+
+    // 旧ロスターと比較してFA（どのチームにも所属しない選手）を計算
+    try {
+      const prev = await getLatestData();
+      const newPlayerIds = new Set(data.players.map(p => p.id));
+      const teamNameMap = new Map(data.teams.map(t => [t.abbreviation, t.name]));
+      const freeAgents: FreeAgent[] = (prev.players ?? [])
+        .filter(p => !newPlayerIds.has(p.id))
+        .map(p => ({
+          id: p.id,
+          name: p.name,
+          position: p.position,
+          age: p.age,
+          lastTeam: p.team,
+          lastTeamName: teamNameMap.get(p.team) ?? p.team,
+          lastSalary: p.salary,
+          headshot: p.headshot,
+          profile: p.profile,
+          contractType: p.contractType,
+        }));
+      data.freeAgents = freeAgents;
+    } catch {
+      // 初回更新など前回データがない場合はスキップ
+    }
+
     await writeLatestData(data);
     return NextResponse.json({ ok: true, updatedAt: data.meta.updatedAt });
   } catch (e) {

@@ -713,7 +713,12 @@ export default function TeamDetail({ team: t, players, data }: Props) {
                               <b>{yen(p.salary)}</b>
                             </span>
                           </td>
-                          <td>{p.yearsRemaining != null ? p.yearsRemaining : '—'}</td>
+                          <td>
+                            {p.yearsRemaining == null ? '—'
+                              : p.yearsRemaining === 0
+                                ? <span className="badge badge-fa">FA</span>
+                                : p.yearsRemaining}
+                          </td>
                           <td>{p.tradeRestricted ? 'あり' : '—'}</td>
                         </>
                       )}

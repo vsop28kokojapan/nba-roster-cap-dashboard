@@ -267,6 +267,7 @@ main { max-width: 1440px; margin: auto; padding: 0 0 60px; }
 .badge.danger { background: #ffe2e4; color: #ad1421; }
 .badge.warn   { background: #fff0ca; color: #7d5700; }
 .badge.ok     { background: #dff5ed; color: #08715a; }
+.badge-fa { background: #e8f0fe; color: #2d5fc4; font-size: 10px; padding: 2px 7px; margin-top: 0; }
 
 /* ── table ── */
 .table-wrap {
