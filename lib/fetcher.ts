@@ -32,10 +32,10 @@ function parseMoney(s = ''): number {
   return neg ? -n : n;
 }
 
-async function get(url: string, type: 'json' | 'text' = 'json') {
+async function get(url: string, type: 'json' | 'text' = 'json', timeoutMs = 10000) {
   const r = await fetch(url, {
     headers: { 'user-agent': 'NBA-Roster-Cap-Dashboard/1.0' },
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return type === 'text' ? r.text() : r.json();
@@ -489,7 +489,7 @@ export async function fetchNbaData(): Promise<NBAData> {
   let capWarning: string | null = null;
   try {
     capData = extractSpotrac(
-      await get(`https://www.spotrac.com/nba/cap/_/year/${seasonStart}`, 'text')
+      await get(`https://www.spotrac.com/nba/cap/_/year/${seasonStart}`, 'text', 15000)
     );
   } catch (e) {
     capWarning = `Spotrac取得失敗: ${(e as Error).message}`;

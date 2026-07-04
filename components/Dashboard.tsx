@@ -263,9 +263,16 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await fetch('/api/update', { method: 'POST' });
+      const res = await fetch('/api/update', { method: 'POST' });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert(`データ更新失敗 (${res.status}): ${body.error ?? '不明なエラー'}`);
+        return;
+      }
       const next = await fetchLatestData();
       if (next) setData(next);
+    } catch (e) {
+      alert(`データ更新失敗: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setRefreshing(false);
     }

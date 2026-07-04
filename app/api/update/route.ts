@@ -6,10 +6,13 @@ export const maxDuration = 60;
 
 async function runUpdate(req: Request) {
   const isCron = req.headers.get('x-vercel-cron') === '1';
+  const isPost = req.method === 'POST';
   const authHeader = req.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET;
 
-  if (!isCron && cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  // POSTはサイト上の手動ボタンから呼ばれるため認証不要。
+  // GETはCronまたはCRON_SECRETを持つ外部呼び出しのみ許可。
+  if (!isCron && !isPost && cronSecret && authHeader !== `Bearer ${cronSecret}`) {
     return new Response('Unauthorized', { status: 401 });
   }
 
