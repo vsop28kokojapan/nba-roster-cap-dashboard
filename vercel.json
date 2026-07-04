@@ -7,7 +7,7 @@
     },
     {
       "path": "/api/update-transactions",
-      "schedule": "0 * * * *"
+      "schedule": "0 18 * * *"
     }
   ]
 }
