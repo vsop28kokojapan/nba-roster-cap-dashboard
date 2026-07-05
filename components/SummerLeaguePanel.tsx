@@ -54,7 +54,9 @@ function StatusBadge({ state, short }: { state: string; short: string }) {
   return <span style={{ fontSize: 11, color: '#8097aa' }}>{short.split(' - ')[1] ?? short}</span>;
 }
 
-function GameCard({ game, onClick }: { game: SLGame; onClick: () => void }) {
+const LEAGUE_ABBR: Record<LeagueKey, string> = { 'las-vegas': 'LV', 'california': 'CA', 'utah': 'UT' };
+
+function GameCard({ game, league, onClick }: { game: SLGame; league: LeagueKey; onClick: () => void }) {
   const { homeTeam, awayTeam, state, shortDetail } = game;
   const finished = state === 'post';
   const homeWin = finished && homeTeam.score !== null && awayTeam.score !== null && homeTeam.score > awayTeam.score;
@@ -64,7 +66,7 @@ function GameCard({ game, onClick }: { game: SLGame; onClick: () => void }) {
     <div onClick={onClick} className="sl-game-card">
       <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <StatusBadge state={state} short={shortDetail} />
-        <span style={{ fontSize: 10, color: '#aab8c2' }}>LV</span>
+        <span style={{ fontSize: 10, color: '#aab8c2' }}>{LEAGUE_ABBR[league]}</span>
       </div>
 
       {/* Away team */}
@@ -101,13 +103,13 @@ function GameCard({ game, onClick }: { game: SLGame; onClick: () => void }) {
   );
 }
 
-function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void }) {
+function BoxScoreModal({ game, league, onClose }: { game: SLGame; league: LeagueKey; onClose: () => void }) {
   const [boxData, setBoxData] = useState<{ teamBoxScores: TeamBoxScore[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetch(`/api/summer-league/game/${game.id}`)
+    fetch(`/api/summer-league/game/${game.id}?league=${league}`)
       .then(r => r.json())
       .then(d => {
         if (d?.teamBoxScores) {
@@ -270,7 +272,7 @@ export default function SummerLeaguePanel() {
           SUMMER LEAGUE
         </p>
         <h2 style={{ fontSize: 26, fontWeight: 800, color: '#0f1923', margin: 0 }}>NBA Summer League 2026</h2>
-        <p style={{ color: '#6a7f90', fontSize: 13, marginTop: 4 }}>Las Vegas · {cfg.venue}</p>
+        <p style={{ color: '#6a7f90', fontSize: 13, marginTop: 4 }}>{cfg.venue}</p>
       </div>
 
       {/* League tabs */}
@@ -325,7 +327,7 @@ export default function SummerLeaguePanel() {
       ) : (
         <div className="sl-game-grid">
           {games.map(g => (
-            <GameCard key={g.id} game={g} onClick={() => setSelectedGame(g)} />
+            <GameCard key={g.id} game={g} league={league} onClick={() => setSelectedGame(g)} />
           ))}
         </div>
       )}
@@ -336,7 +338,7 @@ export default function SummerLeaguePanel() {
 
       {/* Box score modal */}
       {selectedGame && (
-        <BoxScoreModal game={selectedGame} onClose={() => setSelectedGame(null)} />
+        <BoxScoreModal game={selectedGame} league={league} onClose={() => setSelectedGame(null)} />
       )}
     </section>
   );

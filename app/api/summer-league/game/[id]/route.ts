@@ -1,9 +1,19 @@
 import { NextResponse } from 'next/server';
 
-const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba-summer-las-vegas';
+const LEAGUES: Record<string, string> = {
+  'las-vegas': 'nba-summer-las-vegas',
+  'california': 'nba-summer-california',
+  'utah': 'nba-summer-utah',
+};
+const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/basketball';
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const { searchParams } = new URL(req.url);
+  const leagueKey = searchParams.get('league') ?? 'las-vegas';
+  const leagueSlug = LEAGUES[leagueKey] ?? LEAGUES['las-vegas'];
+  const ESPN = `${ESPN_BASE}/${leagueSlug}`;
+
   try {
     const r = await fetch(`${ESPN}/summary?event=${id}`, {
       headers: { 'user-agent': 'NBA-Roster-Cap-Dashboard/1.0' },
