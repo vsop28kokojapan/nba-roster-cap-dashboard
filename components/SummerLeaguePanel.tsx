@@ -44,31 +44,22 @@ function GameCard({ game, onClick }: { game: SLGame; onClick: () => void }) {
   const awayWin = finished && homeTeam.score !== null && awayTeam.score !== null && awayTeam.score > homeTeam.score;
 
   return (
-    <div
-      onClick={onClick}
-      style={{
-        background: '#fff', borderRadius: 12, padding: '14px 16px', minWidth: 200, maxWidth: 240,
-        boxShadow: '0 2px 8px rgba(0,0,0,0.07)', cursor: 'pointer', flexShrink: 0,
-        border: '1px solid #edf1f5', transition: 'box-shadow 0.15s',
-      }}
-      onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.12)')}
-      onMouseLeave={e => (e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.07)')}
-    >
+    <div onClick={onClick} className="sl-game-card">
       <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <StatusBadge state={state} short={shortDetail} />
-        <span style={{ fontSize: 10, color: '#aab8c2' }}>Las Vegas</span>
+        <span style={{ fontSize: 10, color: '#aab8c2' }}>LV</span>
       </div>
 
       {/* Away team */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {awayTeam.logo && <img src={awayTeam.logo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />}
-          <span style={{ fontWeight: awayWin ? 700 : 500, fontSize: 14, color: awayWin ? '#0f1923' : '#4a6070' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {awayTeam.logo && <img src={awayTeam.logo} alt="" width={22} height={22} style={{ objectFit: 'contain' }} />}
+          <span style={{ fontWeight: awayWin ? 700 : 500, fontSize: 13, color: awayWin ? '#0f1923' : '#4a6070' }}>
             {awayTeam.abbr}
           </span>
         </div>
         {awayTeam.score !== null && (
-          <span style={{ fontSize: 20, fontWeight: awayWin ? 800 : 500, color: awayWin ? '#0f1923' : '#6a7f90', minWidth: 32, textAlign: 'right' }}>
+          <span style={{ fontSize: 18, fontWeight: awayWin ? 800 : 500, color: awayWin ? '#0f1923' : '#6a7f90', minWidth: 28, textAlign: 'right' }}>
             {awayTeam.score}
           </span>
         )}
@@ -76,15 +67,15 @@ function GameCard({ game, onClick }: { game: SLGame; onClick: () => void }) {
 
       {/* Home team */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {homeTeam.logo && <img src={homeTeam.logo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />}
-          <span style={{ fontWeight: homeWin ? 700 : 500, fontSize: 14, color: homeWin ? '#0f1923' : '#4a6070' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {homeTeam.logo && <img src={homeTeam.logo} alt="" width={22} height={22} style={{ objectFit: 'contain' }} />}
+          <span style={{ fontWeight: homeWin ? 700 : 500, fontSize: 13, color: homeWin ? '#0f1923' : '#4a6070' }}>
             {homeTeam.abbr}
           </span>
-          <span style={{ fontSize: 10, color: '#aab8c2' }}>HM</span>
+          <span style={{ fontSize: 9, color: '#aab8c2' }}>HM</span>
         </div>
         {homeTeam.score !== null && (
-          <span style={{ fontSize: 20, fontWeight: homeWin ? 800 : 500, color: homeWin ? '#0f1923' : '#6a7f90', minWidth: 32, textAlign: 'right' }}>
+          <span style={{ fontSize: 18, fontWeight: homeWin ? 800 : 500, color: homeWin ? '#0f1923' : '#6a7f90', minWidth: 28, textAlign: 'right' }}>
             {homeTeam.score}
           </span>
         )}
@@ -113,11 +104,11 @@ function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void })
 
   return (
     <div
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: '0' }}
       onClick={onClose}
     >
       <div
-        style={{ background: '#fff', borderRadius: 16, maxWidth: 900, width: '100%', maxHeight: '85vh', overflow: 'auto', padding: '24px 24px 32px' }}
+        className="sl-modal-inner"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -152,8 +143,8 @@ function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void })
               {team.team.logo && <img src={team.team.logo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />}
               <span style={{ fontWeight: 700, fontSize: 15 }}>{team.team.name}</span>
             </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 480 }}>
                 <thead>
                   <tr style={{ background: '#f5f8fb' }}>
                     <th style={{ textAlign: 'left', padding: '6px 8px', fontWeight: 600, color: '#4a6070', whiteSpace: 'nowrap' }}>選手</th>
@@ -256,7 +247,7 @@ export default function SummerLeaguePanel() {
       ) : games.length === 0 ? (
         <p style={{ color: '#8097aa', textAlign: 'center', padding: 40 }}>この日の試合はありません</p>
       ) : (
-        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 12, flexWrap: 'wrap' }}>
+        <div className="sl-game-grid">
           {games.map(g => (
             <GameCard key={g.id} game={g} onClick={() => setSelectedGame(g)} />
           ))}
