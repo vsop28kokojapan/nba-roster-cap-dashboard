@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 
 interface SLTeam {
   abbr: string; name: string; fullName?: string; logo: string; color: string;
@@ -209,45 +209,51 @@ function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void })
   );
 }
 
-function todayStr() {
+function clientTodayStr() {
   const today = new Date();
   return `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
 }
 
-function defaultLeague(): LeagueKey {
-  const t = todayStr();
-  if (t < '20260709') return t >= '20260704' ? 'california' : 'las-vegas';
-  return 'las-vegas';
+function resolveDefaults(lg: LeagueKey): { league: LeagueKey; date: string } {
+  const t = clientTodayStr();
+  // Pick best league for today
+  let league = lg;
+  if (lg === 'las-vegas') {
+    if (t >= '20260704' && t < '20260709') league = 'california';
+  }
+  const cfg = LEAGUE_CONFIG[league];
+  const date = cfg.dates.includes(t) ? t : cfg.dates[0];
+  return { league, date };
 }
 
 export default function SummerLeaguePanel() {
-  const [league, setLeague] = useState<LeagueKey>(defaultLeague);
-  const cfg = LEAGUE_CONFIG[league];
-  const t = todayStr();
-  const initialDate = cfg.dates.includes(t) ? t : cfg.dates[0];
-  const [selectedDate, setSelectedDate] = useState(initialDate);
+  // SSR-safe defaults: stable values, corrected on client mount via useEffect
+  const [league, setLeague] = useState<LeagueKey>('las-vegas');
+  const [selectedDate, setSelectedDate] = useState('20260709');
   const [games, setGames] = useState<SLGame[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<SLGame | null>(null);
 
-  const loadGames = useCallback((date: string, lg: LeagueKey) => {
-    setLoading(true);
-    fetch(`/api/summer-league?date=${date}&league=${lg}`)
-      .then(r => r.json())
-      .then(d => { setGames(d.games ?? []); setLoading(false); })
-      .catch(() => setLoading(false));
+  // On mount: set correct league/date based on today's date (client-only)
+  useEffect(() => {
+    const { league: lg, date } = resolveDefaults('las-vegas');
+    setLeague(lg);
+    setSelectedDate(date);
   }, []);
 
+  // Fetch games whenever date or league changes
   useEffect(() => {
-    const t = todayStr();
-    const newDate = cfg.dates.includes(t) ? t : cfg.dates[0];
-    setSelectedDate(newDate);
+    setLoading(true);
     setGames([]);
-    loadGames(newDate, league);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [league]);
+    const ctrl = new AbortController();
+    fetch(`/api/summer-league?date=${selectedDate}&league=${league}`, { signal: ctrl.signal })
+      .then(r => r.json())
+      .then(d => { setGames(d.games ?? []); setLoading(false); })
+      .catch(e => { if ((e as Error).name !== 'AbortError') setLoading(false); });
+    return () => ctrl.abort();
+  }, [selectedDate, league]);
 
-  useEffect(() => { loadGames(selectedDate, league); }, [selectedDate, league, loadGames]);
+  const cfg = LEAGUE_CONFIG[league];
 
   return (
     <section style={{ paddingBottom: 40 }}>
@@ -265,7 +271,12 @@ export default function SummerLeaguePanel() {
         {(Object.keys(LEAGUE_CONFIG) as LeagueKey[]).map(lg => (
           <button
             key={lg}
-            onClick={() => setLeague(lg)}
+            onClick={() => {
+              const cfg = LEAGUE_CONFIG[lg];
+              const t = clientTodayStr();
+              setLeague(lg);
+              setSelectedDate(cfg.dates.includes(t) ? t : cfg.dates[0]);
+            }}
             style={{
               padding: '5px 14px', borderRadius: 20, border: '1px solid #d0dae4', cursor: 'pointer',
               whiteSpace: 'nowrap', fontWeight: 600, fontSize: 12,
