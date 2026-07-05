@@ -46,6 +46,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           name: a.athlete?.displayName ?? '',
           position: a.athlete?.position?.abbreviation ?? '',
           headshot: a.athlete?.headshot?.href ?? '',
+          profile: a.athlete?.id ? `https://www.espn.com/nba/player/_/id/${a.athlete.id}` : '',
           starter: !!a.starter,
           stats: a.stats ?? [],
           active: a.active !== false,

@@ -13,7 +13,7 @@ interface SLGame {
   statusDetail: string; shortDetail: string; venue: string;
 }
 interface BoxAthlete {
-  id: string; name: string; position: string; headshot: string;
+  id: string; name: string; position: string; headshot: string; profile: string;
   starter: boolean; stats: string[]; active: boolean;
 }
 interface TeamBoxScore {
@@ -190,7 +190,10 @@ function BoxScoreModal({ game, league, onClose }: { game: SLGame; league: League
                               ? <img src={a.headshot} alt="" width={22} height={22} style={{ borderRadius: '50%', objectFit: 'cover', background: '#e8eef5' }} />
                               : <span style={{ display: 'inline-block', width: 22, height: 22, borderRadius: '50%', background: '#e8eef5' }} />
                             }
-                            <span style={{ fontWeight: a.starter ? 600 : 400 }}>{a.name}</span>
+                            {a.profile
+                              ? <a href={a.profile} target="_blank" rel="noopener noreferrer" className="player-link" style={{ fontWeight: a.starter ? 600 : 400 }}>{a.name}</a>
+                              : <span style={{ fontWeight: a.starter ? 600 : 400 }}>{a.name}</span>
+                            }
                             <span style={{ color: '#aab8c2', fontSize: 10 }}>{a.position}</span>
                           </div>
                         </td>
