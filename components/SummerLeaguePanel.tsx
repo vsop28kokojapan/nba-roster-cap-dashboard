@@ -109,7 +109,14 @@ function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void })
   useEffect(() => {
     fetch(`/api/summer-league/game/${game.id}`)
       .then(r => r.json())
-      .then(d => { setBoxData(d); setLoading(false); })
+      .then(d => {
+        if (d?.teamBoxScores) {
+          setBoxData(d);
+        } else {
+          setError(d?.error ? `API エラー: ${d.error}` : 'データ取得失敗');
+        }
+        setLoading(false);
+      })
       .catch(() => { setError('データ取得失敗'); setLoading(false); });
   }, [game.id]);
 
@@ -154,7 +161,7 @@ function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void })
         {loading && <p style={{ textAlign: 'center', color: '#8097aa', padding: 40 }}>読み込み中…</p>}
         {error && <p style={{ textAlign: 'center', color: '#c0392b' }}>{error}</p>}
 
-        {boxData?.teamBoxScores.map(team => (
+        {(boxData?.teamBoxScores ?? []).map(team => (
           <div key={team.team.abbr} style={{ marginBottom: 28 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               {team.team.logo && <img src={team.team.logo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />}
@@ -199,7 +206,7 @@ function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void })
           </div>
         ))}
 
-        {boxData?.teamBoxScores.length === 0 && !loading && (
+        {(boxData?.teamBoxScores?.length ?? 0) === 0 && !loading && (
           <p style={{ textAlign: 'center', color: '#8097aa', padding: 24 }}>
             ボックススコアは試合終了後に表示されます
           </p>
