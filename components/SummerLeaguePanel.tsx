@@ -1,0 +1,276 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+
+interface SLTeam {
+  abbr: string; name: string; fullName?: string; logo: string; color: string;
+  score: number | null;
+}
+interface SLGame {
+  id: string; date: string;
+  homeTeam: SLTeam; awayTeam: SLTeam;
+  state: 'pre' | 'in' | 'post';
+  statusDetail: string; shortDetail: string; venue: string;
+}
+interface BoxAthlete {
+  id: string; name: string; position: string; headshot: string;
+  starter: boolean; stats: string[]; active: boolean;
+}
+interface TeamBoxScore {
+  team: { abbr: string; name: string; logo: string; color: string };
+  labels: string[];
+  athletes: BoxAthlete[];
+}
+
+// Las Vegas Summer League 2026: July 9–19
+const DATES = ['20260709','20260710','20260711','20260712','20260713',
+               '20260714','20260715','20260716','20260717','20260718','20260719'];
+
+function dateLabel(d: string) {
+  const dt = new Date(`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}T12:00:00`);
+  return `${dt.getMonth()+1}/${dt.getDate()}`;
+}
+
+function StatusBadge({ state, short }: { state: string; short: string }) {
+  if (state === 'post') return <span style={{ fontSize: 10, fontWeight: 700, color: '#6a7f90' }}>Final</span>;
+  if (state === 'in') return <span style={{ fontSize: 10, fontWeight: 700, color: '#e85c33', background: '#fff1ed', padding: '1px 5px', borderRadius: 4 }}>LIVE</span>;
+  return <span style={{ fontSize: 11, color: '#8097aa' }}>{short.split(' - ')[1] ?? short}</span>;
+}
+
+function GameCard({ game, onClick }: { game: SLGame; onClick: () => void }) {
+  const { homeTeam, awayTeam, state, shortDetail } = game;
+  const finished = state === 'post';
+  const homeWin = finished && homeTeam.score !== null && awayTeam.score !== null && homeTeam.score > awayTeam.score;
+  const awayWin = finished && homeTeam.score !== null && awayTeam.score !== null && awayTeam.score > homeTeam.score;
+
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        background: '#fff', borderRadius: 12, padding: '14px 16px', minWidth: 200, maxWidth: 240,
+        boxShadow: '0 2px 8px rgba(0,0,0,0.07)', cursor: 'pointer', flexShrink: 0,
+        border: '1px solid #edf1f5', transition: 'box-shadow 0.15s',
+      }}
+      onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.12)')}
+      onMouseLeave={e => (e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.07)')}
+    >
+      <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <StatusBadge state={state} short={shortDetail} />
+        <span style={{ fontSize: 10, color: '#aab8c2' }}>Las Vegas</span>
+      </div>
+
+      {/* Away team */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {awayTeam.logo && <img src={awayTeam.logo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />}
+          <span style={{ fontWeight: awayWin ? 700 : 500, fontSize: 14, color: awayWin ? '#0f1923' : '#4a6070' }}>
+            {awayTeam.abbr}
+          </span>
+        </div>
+        {awayTeam.score !== null && (
+          <span style={{ fontSize: 20, fontWeight: awayWin ? 800 : 500, color: awayWin ? '#0f1923' : '#6a7f90', minWidth: 32, textAlign: 'right' }}>
+            {awayTeam.score}
+          </span>
+        )}
+      </div>
+
+      {/* Home team */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {homeTeam.logo && <img src={homeTeam.logo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />}
+          <span style={{ fontWeight: homeWin ? 700 : 500, fontSize: 14, color: homeWin ? '#0f1923' : '#4a6070' }}>
+            {homeTeam.abbr}
+          </span>
+          <span style={{ fontSize: 10, color: '#aab8c2' }}>HM</span>
+        </div>
+        {homeTeam.score !== null && (
+          <span style={{ fontSize: 20, fontWeight: homeWin ? 800 : 500, color: homeWin ? '#0f1923' : '#6a7f90', minWidth: 32, textAlign: 'right' }}>
+            {homeTeam.score}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void }) {
+  const [boxData, setBoxData] = useState<{ teamBoxScores: TeamBoxScore[] } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch(`/api/summer-league/game/${game.id}`)
+      .then(r => r.json())
+      .then(d => { setBoxData(d); setLoading(false); })
+      .catch(() => { setError('データ取得失敗'); setLoading(false); });
+  }, [game.id]);
+
+  const statCols = ['MIN','PTS','REB','AST','STL','BLK','FG','3P','FT','+/-'];
+
+  function getStatIdx(labels: string[], col: string) {
+    return labels.findIndex(l => l === col || l.replace(/\s/g,'') === col.replace(/\s/g,''));
+  }
+
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+      onClick={onClose}
+    >
+      <div
+        style={{ background: '#fff', borderRadius: 16, maxWidth: 900, width: '100%', maxHeight: '85vh', overflow: 'auto', padding: '24px 24px 32px' }}
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {game.awayTeam.logo && <img src={game.awayTeam.logo} alt="" width={32} height={32} style={{ objectFit: 'contain' }} />}
+                <span style={{ fontSize: 20, fontWeight: 700 }}>{game.awayTeam.abbr}</span>
+                {game.awayTeam.score !== null && <span style={{ fontSize: 28, fontWeight: 800 }}>{game.awayTeam.score}</span>}
+              </div>
+              <span style={{ color: '#8097aa', fontSize: 16 }}>vs</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {game.homeTeam.score !== null && <span style={{ fontSize: 28, fontWeight: 800 }}>{game.homeTeam.score}</span>}
+                <span style={{ fontSize: 20, fontWeight: 700 }}>{game.homeTeam.abbr}</span>
+                {game.homeTeam.logo && <img src={game.homeTeam.logo} alt="" width={32} height={32} style={{ objectFit: 'contain' }} />}
+              </div>
+            </div>
+            <div style={{ color: '#6a7f90', fontSize: 13 }}>
+              {game.statusDetail} · {game.venue}
+            </div>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', color: '#6a7f90', padding: '0 4px' }}>×</button>
+        </div>
+
+        {loading && <p style={{ textAlign: 'center', color: '#8097aa', padding: 40 }}>読み込み中…</p>}
+        {error && <p style={{ textAlign: 'center', color: '#c0392b' }}>{error}</p>}
+
+        {boxData?.teamBoxScores.map(team => (
+          <div key={team.team.abbr} style={{ marginBottom: 28 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+              {team.team.logo && <img src={team.team.logo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />}
+              <span style={{ fontWeight: 700, fontSize: 15 }}>{team.team.name}</span>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                <thead>
+                  <tr style={{ background: '#f5f8fb' }}>
+                    <th style={{ textAlign: 'left', padding: '6px 8px', fontWeight: 600, color: '#4a6070', whiteSpace: 'nowrap' }}>選手</th>
+                    {statCols.map(col => (
+                      <th key={col} style={{ textAlign: 'right', padding: '6px 6px', fontWeight: 600, color: '#4a6070', minWidth: 36 }}>{col}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {team.athletes.filter(a => a.active).map((a, i) => {
+                    const idxMap = statCols.map(col => getStatIdx(team.labels, col));
+                    return (
+                      <tr key={a.id || i} style={{ borderBottom: '1px solid #f0f4f8' }}>
+                        <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            {a.headshot
+                              ? <img src={a.headshot} alt="" width={22} height={22} style={{ borderRadius: '50%', objectFit: 'cover', background: '#e8eef5' }} />
+                              : <span style={{ display: 'inline-block', width: 22, height: 22, borderRadius: '50%', background: '#e8eef5' }} />
+                            }
+                            <span style={{ fontWeight: a.starter ? 600 : 400 }}>{a.name}</span>
+                            <span style={{ color: '#aab8c2', fontSize: 10 }}>{a.position}</span>
+                          </div>
+                        </td>
+                        {idxMap.map((idx, ci) => (
+                          <td key={ci} style={{ textAlign: 'right', padding: '6px 6px', color: statCols[ci] === 'PTS' ? '#0f1923' : '#4a6070', fontWeight: statCols[ci] === 'PTS' ? 600 : 400 }}>
+                            {idx >= 0 ? a.stats[idx] ?? '—' : '—'}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+
+        {boxData?.teamBoxScores.length === 0 && !loading && (
+          <p style={{ textAlign: 'center', color: '#8097aa', padding: 24 }}>
+            ボックススコアは試合終了後に表示されます
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function SummerLeaguePanel() {
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
+  const defaultDate = DATES.includes(todayStr) ? todayStr : DATES[0];
+
+  const [selectedDate, setSelectedDate] = useState(defaultDate);
+  const [games, setGames] = useState<SLGame[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedGame, setSelectedGame] = useState<SLGame | null>(null);
+
+  const loadGames = useCallback((date: string) => {
+    setLoading(true);
+    fetch(`/api/summer-league?date=${date}`)
+      .then(r => r.json())
+      .then(d => { setGames(d.games ?? []); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, []);
+
+  useEffect(() => { loadGames(selectedDate); }, [selectedDate, loadGames]);
+
+  return (
+    <section style={{ paddingBottom: 40 }}>
+      {/* Header */}
+      <div style={{ marginBottom: 24 }}>
+        <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#c9a84c', textTransform: 'uppercase', marginBottom: 4 }}>
+          SUMMER LEAGUE
+        </p>
+        <h2 style={{ fontSize: 26, fontWeight: 800, color: '#0f1923', margin: 0 }}>NBA Summer League 2026</h2>
+        <p style={{ color: '#6a7f90', fontSize: 13, marginTop: 4 }}>Las Vegas · Thomas & Mack Center / Cox Pavilion</p>
+      </div>
+
+      {/* Date tabs */}
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 20, scrollbarWidth: 'none' }}>
+        {DATES.map(d => (
+          <button
+            key={d}
+            onClick={() => setSelectedDate(d)}
+            style={{
+              padding: '6px 16px', borderRadius: 20, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, fontWeight: 600, fontSize: 13,
+              background: selectedDate === d ? '#0f1923' : '#f0f4f8',
+              color: selectedDate === d ? '#fff' : '#4a6070',
+              transition: 'all 0.15s',
+            }}
+          >
+            {dateLabel(d)}
+          </button>
+        ))}
+      </div>
+
+      {/* Game cards */}
+      {loading ? (
+        <p style={{ color: '#8097aa', textAlign: 'center', padding: 40 }}>読み込み中…</p>
+      ) : games.length === 0 ? (
+        <p style={{ color: '#8097aa', textAlign: 'center', padding: 40 }}>この日の試合はありません</p>
+      ) : (
+        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 12, flexWrap: 'wrap' }}>
+          {games.map(g => (
+            <GameCard key={g.id} game={g} onClick={() => setSelectedGame(g)} />
+          ))}
+        </div>
+      )}
+
+      <p style={{ fontSize: 12, color: '#aab8c2', marginTop: 16 }}>
+        ※ カードをクリックするとボックススコアが表示されます（試合終了後）
+      </p>
+
+      {/* Box score modal */}
+      {selectedGame && (
+        <BoxScoreModal game={selectedGame} onClose={() => setSelectedGame(null)} />
+      )}
+    </section>
+  );
+}

@@ -18,8 +18,9 @@ import TournamentSection from './TournamentSection';
 import GlossaryModal from './GlossaryModal';
 import TradeSimulator from './TradeSimulator';
 import FreeAgentsPanel from './FreeAgentsPanel';
+import SummerLeaguePanel from './SummerLeaguePanel';
 
-type Tab = 'teams' | 'players' | 'trades' | 'history' | 'awards' | 'simulator' | 'fa';
+type Tab = 'teams' | 'players' | 'trades' | 'history' | 'awards' | 'simulator' | 'fa' | 'summer';
 
 const SB_URL = 'https://wbojovciyyhkxewjfllz.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indib2pvdmNpeXloa3hld2pmbGx6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyMDc0NzQsImV4cCI6MjA5Nzc4MzQ3NH0.kfjq4Ww3NKppkbU9GQcKXPAPO2FNnz_BkZseiGhKHDc';
@@ -356,7 +357,7 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
     URL.revokeObjectURL(a.href);
   }
 
-  const showToolbar = tab !== 'history' && tab !== 'awards' && tab !== 'simulator' && tab !== 'fa';
+  const showToolbar = tab !== 'history' && tab !== 'awards' && tab !== 'simulator' && tab !== 'fa' && tab !== 'summer';
 
   return (
     <>
@@ -397,11 +398,12 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
         <RuleGuide thresholds={data.thresholds} />
 
         <nav className="tabs">
-          {(['teams', 'players', 'fa', 'awards', 'history', 'trades', 'simulator'] as Tab[]).map(t => (
+          {(['teams', 'players', 'fa', 'summer', 'awards', 'history', 'trades', 'simulator'] as Tab[]).map(t => (
             <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
               {t === 'teams' ? 'チーム一覧'
                 : t === 'players' ? '選手'
                 : t === 'fa' ? '🆓 FA一覧'
+                : t === 'summer' ? '🏀 サマーリーグ'
                 : t === 'awards' ? '🏆 アワード'
                 : t === 'history' ? '📊 履歴'
                 : t === 'simulator' ? '🔀 トレードシミュレーター'
@@ -485,6 +487,11 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
         {tab === 'simulator' && (
           <section className="panel active">
             <TradeSimulator data={data} />
+          </section>
+        )}
+        {tab === 'summer' && (
+          <section className="panel active">
+            <SummerLeaguePanel />
           </section>
         )}
 
