@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 
-const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba-summer-las-vegas';
+const LEAGUES: Record<string, string> = {
+  'las-vegas': 'nba-summer-las-vegas',
+  'california': 'nba-summer-california',
+  'utah': 'nba-summer-utah',
+};
+const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/basketball';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapGame(e: any) {
@@ -37,6 +42,9 @@ function mapGame(e: any) {
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const date = searchParams.get('date');
+  const leagueKey = searchParams.get('league') ?? 'las-vegas';
+  const leagueSlug = LEAGUES[leagueKey] ?? LEAGUES['las-vegas'];
+  const ESPN = `${ESPN_BASE}/${leagueSlug}`;
 
   try {
     const url = date

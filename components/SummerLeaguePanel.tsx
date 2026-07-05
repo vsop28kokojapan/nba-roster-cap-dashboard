@@ -22,9 +22,26 @@ interface TeamBoxScore {
   athletes: BoxAthlete[];
 }
 
-// Las Vegas Summer League 2026: July 9–19
-const DATES = ['20260709','20260710','20260711','20260712','20260713',
-               '20260714','20260715','20260716','20260717','20260718','20260719'];
+type LeagueKey = 'las-vegas' | 'california' | 'utah';
+
+const LEAGUE_CONFIG: Record<LeagueKey, { label: string; dates: string[]; venue: string }> = {
+  'california': {
+    label: 'California Classic',
+    dates: ['20260704'],
+    venue: 'Chase Center, San Francisco',
+  },
+  'utah': {
+    label: 'Utah Summer League',
+    dates: ['20260704'],
+    venue: 'Delta Center, Salt Lake City',
+  },
+  'las-vegas': {
+    label: 'Las Vegas SL',
+    dates: ['20260709','20260710','20260711','20260712','20260713',
+            '20260714','20260715','20260716','20260717','20260718','20260719'],
+    venue: 'Thomas & Mack Center / Cox Pavilion',
+  },
+};
 
 function dateLabel(d: string) {
   const dt = new Date(`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}T12:00:00`);
@@ -192,54 +209,95 @@ function BoxScoreModal({ game, onClose }: { game: SLGame; onClose: () => void })
   );
 }
 
-export default function SummerLeaguePanel() {
+function todayStr() {
   const today = new Date();
-  const todayStr = `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
-  const defaultDate = DATES.includes(todayStr) ? todayStr : DATES[0];
+  return `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
+}
 
-  const [selectedDate, setSelectedDate] = useState(defaultDate);
+function defaultLeague(): LeagueKey {
+  const t = todayStr();
+  if (t < '20260709') return t >= '20260704' ? 'california' : 'las-vegas';
+  return 'las-vegas';
+}
+
+export default function SummerLeaguePanel() {
+  const [league, setLeague] = useState<LeagueKey>(defaultLeague);
+  const cfg = LEAGUE_CONFIG[league];
+  const t = todayStr();
+  const initialDate = cfg.dates.includes(t) ? t : cfg.dates[0];
+  const [selectedDate, setSelectedDate] = useState(initialDate);
   const [games, setGames] = useState<SLGame[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<SLGame | null>(null);
 
-  const loadGames = useCallback((date: string) => {
+  const loadGames = useCallback((date: string, lg: LeagueKey) => {
     setLoading(true);
-    fetch(`/api/summer-league?date=${date}`)
+    fetch(`/api/summer-league?date=${date}&league=${lg}`)
       .then(r => r.json())
       .then(d => { setGames(d.games ?? []); setLoading(false); })
       .catch(() => setLoading(false));
   }, []);
 
-  useEffect(() => { loadGames(selectedDate); }, [selectedDate, loadGames]);
+  useEffect(() => {
+    const t = todayStr();
+    const newDate = cfg.dates.includes(t) ? t : cfg.dates[0];
+    setSelectedDate(newDate);
+    setGames([]);
+    loadGames(newDate, league);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [league]);
+
+  useEffect(() => { loadGames(selectedDate, league); }, [selectedDate, league, loadGames]);
 
   return (
     <section style={{ paddingBottom: 40 }}>
       {/* Header */}
-      <div style={{ marginBottom: 24 }}>
+      <div style={{ marginBottom: 20 }}>
         <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#c9a84c', textTransform: 'uppercase', marginBottom: 4 }}>
           SUMMER LEAGUE
         </p>
         <h2 style={{ fontSize: 26, fontWeight: 800, color: '#0f1923', margin: 0 }}>NBA Summer League 2026</h2>
-        <p style={{ color: '#6a7f90', fontSize: 13, marginTop: 4 }}>Las Vegas · Thomas & Mack Center / Cox Pavilion</p>
+        <p style={{ color: '#6a7f90', fontSize: 13, marginTop: 4 }}>Las Vegas · {cfg.venue}</p>
       </div>
 
-      {/* Date tabs */}
-      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 20, scrollbarWidth: 'none' }}>
-        {DATES.map(d => (
+      {/* League tabs */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
+        {(Object.keys(LEAGUE_CONFIG) as LeagueKey[]).map(lg => (
           <button
-            key={d}
-            onClick={() => setSelectedDate(d)}
+            key={lg}
+            onClick={() => setLeague(lg)}
             style={{
-              padding: '6px 16px', borderRadius: 20, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, fontWeight: 600, fontSize: 13,
-              background: selectedDate === d ? '#0f1923' : '#f0f4f8',
-              color: selectedDate === d ? '#fff' : '#4a6070',
+              padding: '5px 14px', borderRadius: 20, border: '1px solid #d0dae4', cursor: 'pointer',
+              whiteSpace: 'nowrap', fontWeight: 600, fontSize: 12,
+              background: league === lg ? '#c9a84c' : '#f0f4f8',
+              color: league === lg ? '#fff' : '#4a6070',
               transition: 'all 0.15s',
             }}
           >
-            {dateLabel(d)}
+            {LEAGUE_CONFIG[lg].label}
           </button>
         ))}
       </div>
+
+      {/* Date tabs (only show when multiple dates) */}
+      {cfg.dates.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 20, scrollbarWidth: 'none' }}>
+          {cfg.dates.map(d => (
+            <button
+              key={d}
+              onClick={() => setSelectedDate(d)}
+              style={{
+                padding: '6px 16px', borderRadius: 20, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, fontWeight: 600, fontSize: 13,
+                background: selectedDate === d ? '#0f1923' : '#f0f4f8',
+                color: selectedDate === d ? '#fff' : '#4a6070',
+                transition: 'all 0.15s',
+              }}
+            >
+              {dateLabel(d)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Game cards */}
       {loading ? (
