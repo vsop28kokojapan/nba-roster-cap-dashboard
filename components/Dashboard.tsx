@@ -253,6 +253,20 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
   const [statusFilter, setStatusFilter] = useState('');
   const [contractFilter, setContractFilter] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [liveTransactions, setLiveTransactions] = useState<Transaction[] | null>(null);
+  const [txLoading, setTxLoading] = useState(false);
+
+  // Live transaction fetch when trades tab is opened
+  useEffect(() => {
+    if (tab !== 'trades') return;
+    if (liveTransactions) return; // already loaded
+    setTxLoading(true);
+    fetch('/api/transactions')
+      .then(r => r.json())
+      .then(d => { if (d.transactions) setLiveTransactions(d.transactions); })
+      .catch(() => {})
+      .finally(() => setTxLoading(false));
+  }, [tab, liveTransactions]);
 
   // 60-second polling: lightweight updatedAt check first, full fetch only if changed
   useEffect(() => {
@@ -318,11 +332,12 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
     (!q || `${p.name} ${p.team} ${p.jersey}`.toLowerCase().includes(q))
   ), [data.players, teamFilter, contractFilter, q]);
 
-  const filteredTrades = useMemo(() => data.transactions.filter(x =>
+  const displayTransactions = liveTransactions ?? data.transactions;
+  const filteredTrades = useMemo(() => displayTransactions.filter(x =>
     (!teamFilter || x.team === teamFilter) &&
     (!q || `${x.descriptionJa ?? ''} ${x.description} ${x.teamName}`.toLowerCase().includes(q)) &&
     (tab !== 'trades' || x.type === 'トレード')
-  ), [data.transactions, teamFilter, q, tab]);
+  ), [displayTransactions, teamFilter, q, tab]);
 
   function handleCSV() {
     let rows: Record<string, unknown>[];
@@ -468,6 +483,12 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
         )}
         {tab === 'trades' && (
           <section className="panel active">
+            {txLoading && <p style={{ color: '#8097aa', padding: '16px 0', fontSize: 13 }}>最新データを取得中…</p>}
+            {liveTransactions && (
+              <p style={{ color: '#8097aa', fontSize: 12, marginBottom: 12 }}>
+                ESPN リアルタイム · {liveTransactions.length}件
+              </p>
+            )}
             <TradeList transactions={filteredTrades} />
           </section>
         )}
