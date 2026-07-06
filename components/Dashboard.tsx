@@ -255,6 +255,7 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
   const [refreshing, setRefreshing] = useState(false);
   const [liveTransactions, setLiveTransactions] = useState<Transaction[] | null>(null);
   const [txLoading, setTxLoading] = useState(false);
+  const [txSource, setTxSource] = useState('');
 
   // Live transaction fetch when trades tab is opened
   useEffect(() => {
@@ -263,7 +264,12 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
     setTxLoading(true);
     fetch('/api/transactions')
       .then(r => r.json())
-      .then(d => { if (d.transactions) setLiveTransactions(d.transactions); })
+      .then(d => {
+        if (d.transactions) {
+          setLiveTransactions(d.transactions);
+          setTxSource(d.source ?? '');
+        }
+      })
       .catch(() => {})
       .finally(() => setTxLoading(false));
   }, [tab, liveTransactions]);
@@ -486,7 +492,7 @@ export default function Dashboard({ initialData }: { initialData: NBAData | null
             {txLoading && <p style={{ color: '#8097aa', padding: '16px 0', fontSize: 13 }}>最新データを取得中…</p>}
             {liveTransactions && (
               <p style={{ color: '#8097aa', fontSize: 12, marginBottom: 12 }}>
-                ESPN リアルタイム · {liveTransactions.length}件
+                {txSource === 'nba.com' ? 'NBA.com 公式' : 'ESPN'} リアルタイム · {liveTransactions.length}件
               </p>
             )}
             <TradeList transactions={filteredTrades} />
