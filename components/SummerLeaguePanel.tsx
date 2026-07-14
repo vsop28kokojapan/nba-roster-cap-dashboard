@@ -14,7 +14,7 @@ interface SLGame {
 }
 interface BoxAthlete {
   id: string; name: string; position: string; headshot: string; profile: string;
-  starter: boolean; stats: string[]; active: boolean;
+  starter: boolean; stats: string[]; active: boolean; didNotPlay: boolean;
 }
 interface TeamBoxScore {
   team: { abbr: string; name: string; logo: string; color: string };
@@ -180,7 +180,7 @@ function BoxScoreModal({ game, league, onClose }: { game: SLGame; league: League
                   </tr>
                 </thead>
                 <tbody>
-                  {team.athletes.filter(a => a.active).map((a, i) => {
+                  {team.athletes.filter(a => !a.didNotPlay).map((a, i) => {
                     const idxMap = statCols.map(col => getStatIdx(team.labels, col));
                     return (
                       <tr key={a.id || i} style={{ borderBottom: '1px solid #f0f4f8' }}>

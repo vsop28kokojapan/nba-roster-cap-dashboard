@@ -50,6 +50,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           starter: !!a.starter,
           stats: a.stats ?? [],
           active: a.active !== false,
+          didNotPlay: !!a.didNotPlay,
         })),
       };
     });
