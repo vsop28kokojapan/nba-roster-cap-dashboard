@@ -5,6 +5,58 @@ import type { FreeAgent, Transaction } from '@/lib/types';
 
 export const maxDuration = 60;
 
+const NBA_COM_MOVEMENT_URL = 'https://stats.nba.com/js/data/playermovement/NBA_Player_Movement.json';
+
+const TEAM_ID_MAP: Record<number, string> = {
+  1610612737: 'ATL', 1610612738: 'BOS', 1610612751: 'BKN', 1610612766: 'CHA',
+  1610612741: 'CHI', 1610612739: 'CLE', 1610612742: 'DAL', 1610612743: 'DEN',
+  1610612765: 'DET', 1610612744: 'GSW', 1610612745: 'HOU', 1610612754: 'IND',
+  1610612746: 'LAC', 1610612747: 'LAL', 1610612763: 'MEM', 1610612748: 'MIA',
+  1610612749: 'MIL', 1610612750: 'MIN', 1610612740: 'NOP', 1610612752: 'NYK',
+  1610612760: 'OKC', 1610612753: 'ORL', 1610612755: 'PHI', 1610612756: 'PHX',
+  1610612757: 'POR', 1610612758: 'SAC', 1610612759: 'SAS', 1610612761: 'TOR',
+  1610612762: 'UTA', 1610612764: 'WAS',
+};
+
+// NBA.com player movement からWaive/Releaseされた選手を抽出
+async function fetchNbaComWaivedPlayers(): Promise<Array<{ name: string; lastTeam: string; date: string }>> {
+  const cutoff = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  try {
+    const r = await fetch(NBA_COM_MOVEMENT_URL, {
+      headers: {
+        'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+        'Referer': 'https://www.nba.com/',
+        'Origin': 'https://www.nba.com',
+      },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!r.ok) return [];
+    const data = await r.json();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows: any[] = data?.NBA_Player_Movement?.rows ?? [];
+    return rows
+      .filter(row => {
+        const txType = String(row.Transaction_Type ?? '');
+        const date = String(row.TRANSACTION_DATE ?? '').slice(0, 10);
+        return (txType === 'Waive' || txType === 'Release') && date >= cutoff;
+      })
+      .map(row => {
+        const teamId = Math.round(Number(row.TEAM_ID ?? 0));
+        // PLAYER_SLUG like "reece-beekman" → "Reece Beekman"
+        const slug = String(row.PLAYER_SLUG ?? '');
+        const name = slug.split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        return {
+          name,
+          lastTeam: TEAM_ID_MAP[teamId] ?? String(row.TEAM_SLUG ?? '').toUpperCase().slice(0, 3),
+          date: String(row.TRANSACTION_DATE ?? '').slice(0, 10),
+        };
+      })
+      .filter(x => x.name.length > 3);
+  } catch {
+    return [];
+  }
+}
+
 function extractWaivedNames(transactions: Transaction[]): Array<{ name: string; lastTeam: string; lastTeamName: string }> {
   const result: Array<{ name: string; lastTeam: string; lastTeamName: string }> = [];
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -36,14 +88,16 @@ async function runUpdate(req: Request) {
   }
 
   try {
-    // ① 旧データ + ② SpotracのFAページを並行フェッチ（高速 or 中速）
-    const [prevResult, spotracResult] = await Promise.allSettled([
+    // ① 旧データ + ② SpotracのFAページ + ③ NBA.comウェイブデータを並行フェッチ
+    const [prevResult, spotracResult, nbaComWaivedResult] = await Promise.allSettled([
       getLatestData(),
       fetchSpotracFreeAgents(),
+      fetchNbaComWaivedPlayers(),
     ]);
 
     const prev = prevResult.status === 'fulfilled' ? prevResult.value : null;
     const spotracFAs = spotracResult.status === 'fulfilled' ? spotracResult.value : [];
+    const nbaComWaived = nbaComWaivedResult.status === 'fulfilled' ? nbaComWaivedResult.value : [];
 
     // prev FAデータからヘッドショットキャッシュを構築
     const headshotCache = new Map<string, { headshot: string; profile: string }>();
@@ -129,7 +183,7 @@ async function runUpdate(req: Request) {
       });
     }
 
-    // D: トランザクション「Waived」（直近90日・未所属の選手）
+    // D: トランザクション「Waived」（直近90日・未所属の選手）— ESPN分
     for (const { name, lastTeam, lastTeamName } of extractWaivedNames(data.transactions)) {
       if (!newPlayerNames.has(name.toLowerCase())) {
         addFA({
@@ -140,8 +194,26 @@ async function runUpdate(req: Request) {
           lastTeam,
           lastTeamName: teamNameMap.get(lastTeam) ?? lastTeamName,
           lastSalary: null,
-          headshot: '',
-          profile: '',
+          headshot: headshotCache.get(name.toLowerCase())?.headshot ?? '',
+          profile: headshotCache.get(name.toLowerCase())?.profile ?? '',
+          contractType: null,
+        });
+      }
+    }
+
+    // E: NBA.com player movement Waive/Release（直近180日・未所属の選手）
+    for (const { name, lastTeam } of nbaComWaived) {
+      if (!newPlayerNames.has(name.toLowerCase())) {
+        addFA({
+          id: `waived-${name.toLowerCase().replace(/\s+/g, '-')}`,
+          name,
+          position: '',
+          age: null,
+          lastTeam,
+          lastTeamName: teamNameMap.get(lastTeam) ?? lastTeam,
+          lastSalary: null,
+          headshot: headshotCache.get(name.toLowerCase())?.headshot ?? '',
+          profile: headshotCache.get(name.toLowerCase())?.profile ?? '',
           contractType: null,
         });
       }
@@ -170,6 +242,7 @@ async function runUpdate(req: Request) {
       updatedAt: data.meta.updatedAt,
       freeAgentsCount: freeAgents.length,
       spotracCount: spotracFAs.length,
+      nbaComWaivedCount: nbaComWaived.length,
     });
   } catch (e) {
     console.error('Update failed:', e);
