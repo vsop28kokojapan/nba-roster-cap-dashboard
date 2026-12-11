@@ -30,9 +30,22 @@ function isCompleted(comp: Record<string, unknown>): boolean {
 async function fetchEvents(url: string): Promise<Record<string, unknown>[]> {
   try {
     const r = await fetch(url, { next: { revalidate: 3600 } });
+    if (!r.ok) return [];
     const d = await r.json();
     return (d.events ?? []) as Record<string, unknown>[];
   } catch { return []; }
+}
+
+// ESPN scoreboard does NOT support date ranges — fetch each day individually
+async function fetchEventsByDays(year: number, month: number, days: number[]): Promise<Record<string, unknown>[]> {
+  const mm = String(month).padStart(2, '0');
+  const results = await Promise.all(
+    days.map(day => {
+      const dd = String(day).padStart(2, '0');
+      return fetchEvents(`${ESPN_SB}?dates=${year}${mm}${dd}&limit=50`);
+    })
+  );
+  return results.flat();
 }
 
 export async function GET(req: Request) {
@@ -41,19 +54,31 @@ export async function GET(req: Request) {
   const baseYear = parseInt(season.split('-')[0]);
   const endYear = baseYear + 1;
 
+  // Cup knockout: QFs/SFs/Finals happen in first ~2 weeks of December
+  const cupDecDays = Array.from({ length: 15 }, (_, i) => i + 1); // Dec 1-15
+  // Play-in: typically April 13-22
+  const playinDays = Array.from({ length: 10 }, (_, i) => i + 13); // Apr 13-22
+  // Playoffs: April 18 – June 30 (fetch by day, batch by weeks to stay within maxDuration)
+  const playoffAprilDays = Array.from({ length: 13 }, (_, i) => i + 18); // Apr 18-30
+  const playoffMayDays  = Array.from({ length: 31 }, (_, i) => i + 1);   // May 1-31
+  const playoffJuneDays = Array.from({ length: 22 }, (_, i) => i + 1);   // Jun 1-22
+
   // ── Fetch all data in parallel ────────────────────────────────────────────
-  const [playoffEvents, playinEvents, cupNov1, cupNov2, cupDec] = await Promise.all([
-    // Main playoff series (April–June)
-    fetchEvents(`${ESPN_SB}?seasontype=3&dates=${endYear}0418-${endYear}0630&limit=500`),
-    // Play-in games (April 13-22)
-    fetchEvents(`${ESPN_SB}?seasontype=3&dates=${endYear}0413-${endYear}0422&limit=30`),
-    // Cup group play - first half of November
-    fetchEvents(`${ESPN_SB}?seasontype=3&dates=${baseYear}1101-${baseYear}1115&limit=150`),
-    // Cup group play - second half of November
-    fetchEvents(`${ESPN_SB}?seasontype=3&dates=${baseYear}1116-${baseYear}1130&limit=150`),
-    // Cup knockout (December)
-    fetchEvents(`${ESPN_SB}?seasontype=3&dates=${baseYear}1201-${baseYear}1231&limit=100`),
+  const [cupDecEvents, playinEvents, playoffApr, playoffMay, playoffJun] = await Promise.all([
+    // Cup knockout (Dec 1-15)
+    fetchEventsByDays(baseYear, 12, cupDecDays),
+    // Play-in games (Apr 13-22)
+    fetchEventsByDays(endYear, 4, playinDays),
+    // Playoffs April
+    fetchEventsByDays(endYear, 4, playoffAprilDays),
+    // Playoffs May
+    fetchEventsByDays(endYear, 5, playoffMayDays),
+    // Playoffs June
+    fetchEventsByDays(endYear, 6, playoffJuneDays),
   ]);
+
+  const playoffEvents = [...playoffApr, ...playoffMay, ...playoffJun];
+  const cupDec = cupDecEvents;
 
   // ── Playoff series ────────────────────────────────────────────────────────
   const matchups = new Map<string, Map<string, number>>();
@@ -132,30 +157,9 @@ export async function GET(req: Request) {
     playin.push({ round, conf, winner: winner.abbr, loser: loser.abbr, scoreW: winner.score, scoreL: loser.score });
   }
 
-  // ── NBA Cup group play ────────────────────────────────────────────────────
-  const cupGroupWins = new Map<string, number>();
-  const cupGroupLosses = new Map<string, number>();
-  const seenGames = new Set<string>();
-
-  for (const e of [...cupNov1, ...cupNov2]) {
-    const comp = (e.competitions as Record<string, unknown>[])?.[0];
-    if (!comp || !isCompleted(comp as Record<string, unknown>)) continue;
-    const headline = getHeadline(comp as Record<string, unknown>);
-    if (!headline.includes('Cup') || !headline.includes('Group')) continue;
-    const teams = extractTeams(comp as Record<string, unknown>);
-    if (teams.length !== 2) continue;
-    const gameKey = teams.map(t => t.abbr).sort().join('|') + '_' + String(e.date ?? '');
-    if (seenGames.has(gameKey)) continue;
-    seenGames.add(gameKey);
-    for (const t of teams) {
-      if (t.won) cupGroupWins.set(t.abbr, (cupGroupWins.get(t.abbr) ?? 0) + 1);
-      else cupGroupLosses.set(t.abbr, (cupGroupLosses.get(t.abbr) ?? 0) + 1);
-    }
-  }
-
-  const cupGroup: CupGroupEntry[] = Array.from(new Set([...cupGroupWins.keys(), ...cupGroupLosses.keys()]))
-    .map(abbr => ({ abbr, wins: cupGroupWins.get(abbr) ?? 0, losses: cupGroupLosses.get(abbr) ?? 0 }))
-    .sort((a, b) => b.wins - a.wins || a.losses - b.losses);
+  // Cup group play: ESPN scoreboard doesn't expose group-stage cup notes,
+  // so we skip group standings (cupGroup stays empty)
+  const cupGroup: CupGroupEntry[] = [];
 
   // ── NBA Cup knockout ──────────────────────────────────────────────────────
   const cup: CupGame[] = [];
