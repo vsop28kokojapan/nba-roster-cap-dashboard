@@ -103,43 +103,95 @@ function CapChartSection({ teams, data, max }: { teams: Team[]; data: NBAData; m
   );
 }
 
+type TeamSortKey = 'rank' | 'name' | 'total' | 'roster' | 'dead' | 'space' | 'players';
+
 function TeamGrid({ teams, data, max }: { teams: Team[]; data: NBAData; max: number }) {
-  if (teams.length === 0) return <p>該当するチームがありません。</p>;
+  const [sortKey, setSortKey] = useState<TeamSortKey>('total');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  void max;
+
+  function handleSort(key: TeamSortKey) {
+    if (key === sortKey) setSortDir(d => d === 'desc' ? 'asc' : 'desc');
+    else { setSortKey(key); setSortDir('desc'); }
+  }
+
+  const sorted = useMemo(() => {
+    return [...teams].sort((a, b) => {
+      let va: number | string = 0, vb: number | string = 0;
+      if (sortKey === 'name') { va = a.name; vb = b.name; }
+      else if (sortKey === 'total') { va = a.totalCap ?? a.rosterSalary; vb = b.totalCap ?? b.rosterSalary; }
+      else if (sortKey === 'roster') { va = a.rosterSalary; vb = b.rosterSalary; }
+      else if (sortKey === 'dead') { va = a.deadCap ?? 0; vb = b.deadCap ?? 0; }
+      else if (sortKey === 'space') { va = a.capSpace ?? 0; vb = b.capSpace ?? 0; }
+      else if (sortKey === 'players') { va = a.playerCount; vb = b.playerCount; }
+      else { va = a.totalCap ?? a.rosterSalary; vb = b.totalCap ?? b.rosterSalary; }
+      if (typeof va === 'string') return sortDir === 'asc' ? va.localeCompare(vb as string) : (vb as string).localeCompare(va);
+      return sortDir === 'asc' ? (va - (vb as number)) : ((vb as number) - va);
+    });
+  }, [teams, sortKey, sortDir]);
+
+  if (teams.length === 0) return <p className="empty-note">該当するチームがありません。</p>;
+
+  function thClass(key: TeamSortKey) {
+    return `num${sortKey === key ? (sortDir === 'desc' ? ' sort-desc' : ' sort-asc') : ''}`;
+  }
+
+  function salaryClass(total: number) {
+    const { secondApron, firstApron, luxuryTax, salaryCap } = data.thresholds;
+    if (total >= secondApron) return 'et-salary over';
+    if (total >= firstApron) return 'et-salary over';
+    if (total >= luxuryTax) return 'et-salary near';
+    if (total >= salaryCap) return 'et-salary near';
+    return 'et-salary ok';
+  }
+
   return (
-    <div className="team-grid">
-      {teams.map(t => {
-        const total = t.totalCap ?? t.rosterSalary;
-        const phase = getTeamPhase(t.abbreviation, data);
-        return (
-          <Link
-            key={t.abbreviation}
-            className="team-card"
-            href={`/team/${t.abbreviation}`}
-            aria-label={`${t.name}の詳細`}
-            style={{ borderTopColor: t.color }}
-          >
-            <div className="team-head">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={t.logo} alt={t.name} width={46} height={46} />
-              <div>
-                <h2>{t.name}</h2>
-                <span>{t.playerCount} players · {t.capSource}</span>
-              </div>
-            </div>
-            <div className="team-badge-row">
-              <Badge status={t.apronStatus} />
-              {phase && <PhaseBadge phase={phase} />}
-            </div>
-            <div className="money">{yen(total)}</div>
-            <div className="sub">
-              総キャップ配賦額{t.deadCap != null ? ` · デッド ${yen(t.deadCap)}` : ''}
-            </div>
-            <p className="distance">{distanceText(total, data.thresholds)}</p>
-            <CapTrack total={total} color={t.color} thresholds={data.thresholds} max={max} />
-            <span className="open-detail">詳細を見る ↗</span>
-          </Link>
-        );
-      })}
+    <div className="espn-table-wrap">
+      <table className="espn-table">
+        <thead>
+          <tr>
+            <th style={{ width: 32 }}>#</th>
+            <th onClick={() => handleSort('name')} className={sortKey === 'name' ? (sortDir === 'desc' ? 'sort-desc' : 'sort-asc') : ''}>チーム</th>
+            <th>ステータス</th>
+            <th onClick={() => handleSort('players')} className={thClass('players')}>人数</th>
+            <th onClick={() => handleSort('total')} className={thClass('total')}>総キャップ</th>
+            <th onClick={() => handleSort('roster')} className={thClass('roster')}>ロスター給与</th>
+            <th onClick={() => handleSort('dead')} className={thClass('dead')}>デッドキャップ</th>
+            <th onClick={() => handleSort('space')} className={thClass('space')}>キャップ余剰</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((t, i) => {
+            const total = t.totalCap ?? t.rosterSalary;
+            const phase = getTeamPhase(t.abbreviation, data);
+            return (
+              <tr key={t.abbreviation}>
+                <td className="rank-cell muted">{i + 1}</td>
+                <td>
+                  <Link href={`/team/${t.abbreviation}`} className="team-cell">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={t.logo} alt={t.abbreviation} width={24} height={24} />
+                    <div>
+                      <div className="tc-name">{t.abbreviation}</div>
+                      <div className="tc-full">{t.name}</div>
+                    </div>
+                  </Link>
+                </td>
+                <td>
+                  <Badge status={t.apronStatus} />
+                  {phase && <> <PhaseBadge phase={phase} /></>}
+                </td>
+                <td className="num pt-muted">{t.playerCount}</td>
+                <td className="num"><span className={salaryClass(total)}>{million(total)}</span></td>
+                <td className="num pt-muted">{million(t.rosterSalary)}</td>
+                <td className="num pt-dimmer">{t.deadCap != null ? million(t.deadCap) : '—'}</td>
+                <td className="num pt-muted">{t.capSpace != null ? million(t.capSpace) : '—'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -163,81 +215,126 @@ function buildAwardBadges(awards: NBAData['awards']): Map<string, { icon: string
   return map;
 }
 
+type PlayerSortKey = 'name' | 'team' | 'salary' | 'years' | 'age' | 'tenure';
+
 function PlayerList({ players, awards, teamMap }: { players: Player[]; awards: NBAData['awards']; teamMap: Map<string, Team> }) {
+  const [sortKey, setSortKey] = useState<PlayerSortKey>('salary');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const badges = buildAwardBadges(awards ?? []);
+
+  function handleSort(key: PlayerSortKey) {
+    if (key === sortKey) setSortDir(d => d === 'desc' ? 'asc' : 'desc');
+    else { setSortKey(key); setSortDir('desc'); }
+  }
+
+  const sorted = useMemo(() => {
+    return [...players].sort((a, b) => {
+      let va: number | string = 0, vb: number | string = 0;
+      if (sortKey === 'name') { va = a.name; vb = b.name; }
+      else if (sortKey === 'team') { va = a.team; vb = b.team; }
+      else if (sortKey === 'salary') { va = a.salary ?? 0; vb = b.salary ?? 0; }
+      else if (sortKey === 'years') { va = a.yearsRemaining ?? -1; vb = b.yearsRemaining ?? -1; }
+      else if (sortKey === 'age') { va = a.age ?? 0; vb = b.age ?? 0; }
+      else if (sortKey === 'tenure') { va = a.yearsWithTeam ?? 0; vb = b.yearsWithTeam ?? 0; }
+      if (typeof va === 'string') return sortDir === 'asc' ? va.localeCompare(vb as string) : (vb as string).localeCompare(va);
+      return sortDir === 'asc' ? (va - (vb as number)) : ((vb as number) - va);
+    });
+  }, [players, sortKey, sortDir]);
+
   if (players.length === 0) return <p className="empty-note">該当する選手がいません。</p>;
+
+  function thCls(key: PlayerSortKey, num = false) {
+    const active = sortKey === key ? (sortDir === 'desc' ? ' sort-desc' : ' sort-asc') : '';
+    return num ? `num${active}` : active || undefined;
+  }
+
   return (
-    <div className="player-list">
-      {players.map(p => {
-        const team = teamMap.get(p.team);
-        return (
-          <div key={p.id} className="player-row" style={{ borderLeftColor: team?.color ?? 'var(--navy)' }}>
-            <div className="pr-team">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {team?.logo && <img src={team.logo} alt="" width={24} height={24} />}
-              <span>{p.team}</span>
-            </div>
-            <span className="pr-jersey">#{p.jersey}</span>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {p.headshot
-              ? <img className="pr-photo" src={p.headshot} alt="" width={40} height={40} />
-              : <span className="pr-photo pr-photo-fallback">{p.name.slice(0, 1)}</span>
-            }
-            <div className="pr-info">
-              <div className="pr-name-row">
-                {p.profile
-                  ? <a href={p.profile} target="_blank" rel="noopener noreferrer">{p.name}</a>
-                  : <span>{p.name}</span>}
-                {(badges.get(p.id) ?? []).map(b => (
-                  <span key={b.label + b.season} className="player-badge">
-                    <span className="pb-icon">{b.icon}</span>
-                    <span className="pb-label">{b.label}</span>
-                    <span className="pb-season">{b.season.slice(2)}</span>
-                  </span>
-                ))}
-              </div>
-              <span className="pr-pos">{p.position}</span>
-            </div>
-            <div className="pr-stat">
-              <span className="pr-stat-label">サラリー</span>
-              <strong>{yen(p.salary)}</strong>
-            </div>
-            <div className="pr-stat pr-stat-narrow">
-              <span className="pr-stat-label">残年数</span>
-              <strong>
-                {p.yearsRemaining == null ? '—'
-                  : p.yearsRemaining === 0 ? <span className="badge badge-fa">FA</span>
-                  : p.yearsRemaining}
-              </strong>
-            </div>
-            <ContractBadge type={p.contractType} />
-            <div className="pr-stat pr-stat-narrow">
-              <span className="pr-stat-label">在籍</span>
-              <strong>{tenureLabel(p.yearsWithTeam)}</strong>
-            </div>
-            {p.tradeRestricted && <span className="pr-tr-flag">TR制限</span>}
-          </div>
-        );
-      })}
+    <div className="player-table-wrap">
+      <table className="player-table">
+        <thead>
+          <tr>
+            <th onClick={() => handleSort('team')}>チーム</th>
+            <th>#</th>
+            <th onClick={() => handleSort('name')} className={thCls('name')}>選手名</th>
+            <th>POS</th>
+            <th onClick={() => handleSort('age')} className={thCls('age', true)}>年齢</th>
+            <th onClick={() => handleSort('salary')} className={thCls('salary', true)}>サラリー</th>
+            <th onClick={() => handleSort('years')} className={thCls('years', true)}>残年</th>
+            <th>契約</th>
+            <th onClick={() => handleSort('tenure')} className={thCls('tenure', true)}>在籍</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map(p => {
+            const team = teamMap.get(p.team);
+            const pBadges = badges.get(p.id) ?? [];
+            return (
+              <tr key={p.id} style={{ borderLeft: `3px solid #${team?.color ?? '333'}` }}>
+                <td>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {team?.logo && <img className="pt-team-logo" src={team.logo} alt="" width={20} height={20} />}
+                    <span className="pt-muted" style={{ fontSize: 11, fontWeight: 700 }}>{p.team}</span>
+                  </div>
+                </td>
+                <td className="pt-dimmer" style={{ fontSize: 11 }}>#{p.jersey}</td>
+                <td>
+                  <div className="pt-player-cell">
+                    {p.headshot
+                      ? <img className="pt-headshot" src={p.headshot} alt="" width={30} height={30} />
+                      : <span className="pt-headshot-ph">{p.name.slice(0, 1)}</span>
+                    }
+                    <div>
+                      <div className="pt-name">
+                        {p.profile
+                          ? <a href={p.profile} target="_blank" rel="noopener noreferrer">{p.name}</a>
+                          : p.name}
+                        {pBadges.map(b => (
+                          <span key={b.label + b.season} className="player-badge" style={{ marginLeft: 5, fontSize: 9 }}>
+                            {b.icon} {b.label}
+                          </span>
+                        ))}
+                        {p.tradeRestricted && <span className="pt-badge" style={{ marginLeft: 5 }}>TR</span>}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td className="pt-dimmer" style={{ fontSize: 11 }}>{p.position}</td>
+                <td className="num pt-muted">{p.age ?? '—'}</td>
+                <td className="num"><span className="pt-salary">{yen(p.salary)}</span></td>
+                <td className="num pt-muted">
+                  {p.yearsRemaining == null ? '—'
+                    : p.yearsRemaining === 0 ? <span className="badge-fa badge">FA</span>
+                    : p.yearsRemaining}
+                </td>
+                <td><ContractBadge type={p.contractType} /></td>
+                <td className="num pt-dimmer">{tenureLabel(p.yearsWithTeam)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
 
 function TradeList({ transactions }: { transactions: Transaction[] }) {
-  if (transactions.length === 0) return <p>該当するトレード情報がありません。</p>;
+  if (transactions.length === 0) return <p className="empty-note">該当するトレード情報がありません。</p>;
   return (
     <div className="trade-list">
       {transactions.map(x => (
         <article key={x.id} className="trade">
           <time>{fmtDate(x.date)}</time>
           <b>{x.team}</b>
-          <span className="type">{x.type}</span>
+          <span className={`type${x.type === 'トレード' ? '' : ' contract'}`}>{x.type}</span>
           <div className="desc">
             <strong>{x.descriptionJa || x.description}</strong>
-            <details>
-              <summary>英語原文を確認</summary>
-              <p>{x.description}</p>
-            </details>
+            {x.description && x.descriptionJa && x.description !== x.descriptionJa && (
+              <details>
+                <summary>英語原文</summary>
+                <p>{x.description}</p>
+              </details>
+            )}
           </div>
         </article>
       ))}
